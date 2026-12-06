@@ -19,6 +19,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy backend code
 COPY backend/ ./backend/
+# optlab: optimizers of the Optimizer Lab (solver service)
+COPY optlab/src/optlab/ ./optlab/
 
 # Set Python path
 ENV PYTHONPATH=/app

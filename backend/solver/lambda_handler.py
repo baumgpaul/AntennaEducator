@@ -21,7 +21,7 @@ _http_handler = Mangum(app, lifespan="off")
 
 
 def handler(event, context):
-    """HTTP requests (Function URL) or queued solve jobs (SQS, ASYNC_JOBS=lambda)."""
+    """HTTP requests (Function URL), queued jobs (SQS, ASYNC_JOBS=lambda) or optimizer runs."""
     records = event.get("Records") if isinstance(event, dict) else None
     if records and records[0].get("eventSource") == "aws:sqs":
         return run_coroutine(_run_jobs(records))
@@ -33,7 +33,12 @@ async def _run_jobs(records):
 
     for record in records:
         msg = json.loads(record["body"])
-        await run_job(msg["job_id"], msg["user_id"])
+        if "optrun" in msg:  # a chunk of an optimization run (backend/optimizer/runs.py)
+            from backend.optimizer.runs import run_chunk
+
+            await run_chunk(msg["optrun"], msg["user_id"])
+        else:
+            await run_job(msg["job_id"], msg["user_id"])
     return {"batchItemFailures": []}
 
 

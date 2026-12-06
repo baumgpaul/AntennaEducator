@@ -72,6 +72,11 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 install_error_handlers(app)
 
+# Optimizer Lab (admin-only preview; all routes 404 unless ENABLE_OPTIMIZER=true)
+from backend.optimizer.api import router as optimizer_router  # noqa: E402
+
+app.include_router(optimizer_router, prefix=settings.api_prefix)
+
 
 @app.get("/health")
 async def health_check():

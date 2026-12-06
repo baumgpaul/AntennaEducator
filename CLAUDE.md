@@ -37,6 +37,10 @@ gitleaks runs in pre-commit and CI ("Secret scan" is required on `main`).
 - FEM is a **preview**: build flag `VITE_FEATURE_FEM` (Terraform `enable_fem`), visible only
   to maintainers/admins; CI checks a flag-off build has no FEM markers. Keep FEM work on
   `main` behind the flag, no long-lived branches.
+- Optimizer Lab is an **experiment for admins**: `/optimizer`, build flag `VITE_FEATURE_OPTIMIZER`
+  (Terraform `enable_optimizer`). Library `optlab/` (pure numpy, ask/tell, resumable state);
+  `backend/optimizer` (PEEC rebuild, KPIs, runs) inside the solver service; runs go in chunks on
+  their own SQS queue (`optimizer.tf`). Keep the problem interface general (FEM later).
 - Unified PEEC + FEM plan, order A → B → C → D (A1–C1 done; see `.notes/TODO.md` for the
   current step). Shared modules: `features/workflow` (shell), `features/fieldview`
   (field viewer), `features/results` (results workspace).

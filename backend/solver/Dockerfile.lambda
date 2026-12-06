@@ -13,6 +13,9 @@ RUN pip install --no-cache-dir --only-binary=:all: -r ${LAMBDA_TASK_ROOT}/requir
 COPY backend/ ${LAMBDA_TASK_ROOT}/backend/
 COPY backend/__init__.py ${LAMBDA_TASK_ROOT}/backend/__init__.py
 
+# optlab (pure Python on numpy): optimizers for the Optimizer Lab (backend/optimizer)
+COPY optlab/src/optlab/ ${LAMBDA_TASK_ROOT}/optlab/
+
 # Copy the lambda handler
 COPY backend/solver/lambda_handler.py ${LAMBDA_TASK_ROOT}/
 

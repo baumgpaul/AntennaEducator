@@ -129,7 +129,8 @@ module "s3_results" {
   # Results are read back by the app (project + submission hydration): no Glacier
   enable_glacier_transition  = false
   # Async job requests/results (backend/solver/jobs.py) are only needed briefly
-  short_lived_prefixes = { "results/job-" = 7 }
+  # Optimizer runs (backend/optimizer/runs.py): kept 90 days to look at them again
+  short_lived_prefixes = { "results/job-" = 7, "results/optrun-" = 90 }
 
   tags = {
     Component = "storage"
@@ -398,7 +399,8 @@ module "lambda_solver" {
 
   memory_size                    = 2048
   timeout                        = local.solver_timeout
-  reserved_concurrent_executions = 10  # Most expensive — hard cap concurrent solves
+  # Most expensive — hard cap concurrent solves; +2 for optimizer chunks (optimizer.tf)
+  reserved_concurrent_executions = var.enable_optimizer ? 12 : 10
 
   environment_variables = {
     USE_COGNITO          = "true"
@@ -412,10 +414,15 @@ module "lambda_solver" {
     ASYNC_JOBS          = var.async_jobs
     JOBS_QUEUE_URL      = var.async_jobs == "lambda" ? aws_sqs_queue.jobs[0].url : ""
     RESULTS_BUCKET_NAME = module.s3_results.bucket_name
+    # Optimizer Lab (optimizer.tf)
+    ENABLE_OPTIMIZER    = var.enable_optimizer ? "true" : "false"
+    OPTIMIZER_QUEUE_URL = var.enable_optimizer ? aws_sqs_queue.optimizer[0].url : ""
   }
 
   dynamodb_table_arns = [module.dynamodb.table_arn]
-  s3_bucket_arns      = var.async_jobs == "lambda" ? [module.s3_results.bucket_arn] : []
+  s3_bucket_arns = (
+    var.async_jobs == "lambda" || var.enable_optimizer ? [module.s3_results.bucket_arn] : []
+  )
 
   create_function_url    = true
   function_url_auth_type = var.api_origin_signing ? "AWS_IAM" : "NONE"
@@ -547,6 +554,7 @@ module "cicd" {
     VITE_API_BEHIND_CLOUDFRONT = "true"
     VITE_ASYNC_JOBS            = var.async_jobs == "lambda" ? "true" : "false"
     VITE_FEATURE_FEM           = var.enable_fem ? "true" : "false"
+    VITE_FEATURE_OPTIMIZER     = var.enable_optimizer ? "true" : "false"
     VITE_FEM_URL               = "/svc/fem"
     # For the post-deploy smoke test (relative URLs are resolved against it)
     SMOKE_BASE_URL = "https://${var.domain_name}"

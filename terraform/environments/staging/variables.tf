@@ -68,6 +68,16 @@ variable "enable_fem" {
   default     = false
 }
 
+variable "enable_optimizer" {
+  description = <<-EOT
+    Optimizer Lab (preview, optimizer.tf). false (default): the frontend is built
+    without it and the solver answers 404 on /api/optimizer; no queue ($0).
+    true: built in, visible to admins only; runs on its own queue (~$0.12/month idle).
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "fem_bootstrap" {
   description = "First FEM rollout only (with enable_fem): create the image repository and enable the fem deploy, but not yet the function (it needs the image). Pass -var fem_bootstrap=true once, see fem.tf."
   type        = bool

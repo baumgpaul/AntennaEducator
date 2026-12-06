@@ -15,3 +15,11 @@ export const FEATURE_FEM = import.meta.env.VITE_FEATURE_FEM === 'true';
 export function canUseFem(user: User | null | undefined): boolean {
   return FEATURE_FEM && hasRole(user, 'maintainer');
 }
+
+/** Optimizer (preview): parametrised designs, KPIs, cost function, background runs */
+export const FEATURE_OPTIMIZER = import.meta.env.VITE_FEATURE_OPTIMIZER === 'true';
+
+/** The optimizer is an experiment: only in builds with the flag, and only for admins. */
+export function canUseOptimizer(user: User | null | undefined): boolean {
+  return FEATURE_OPTIMIZER && hasRole(user, 'admin');
+}

@@ -24,6 +24,10 @@ import { hasRole } from '@/features/auth/RequireRole';
 // Only in builds with the FEM flag (config/features.ts); the literal check lets the bundler drop it
 const FemNavItem =
   import.meta.env.VITE_FEATURE_FEM === 'true' ? lazy(() => import('@/features/fem/FemNavItem')) : null;
+const OptimizerNavItem =
+  import.meta.env.VITE_FEATURE_OPTIMIZER === 'true'
+    ? lazy(() => import('@/features/optimizer/OptimizerNavItem'))
+    : null;
 
 /**
  * Sidebar component with navigation menu and project list
@@ -114,6 +118,11 @@ function Sidebar() {
           {FemNavItem && (
             <Suspense fallback={null}>
               <FemNavItem />
+            </Suspense>
+          )}
+          {OptimizerNavItem && (
+            <Suspense fallback={null}>
+              <OptimizerNavItem />
             </Suspense>
           )}
           {isAdmin && (
