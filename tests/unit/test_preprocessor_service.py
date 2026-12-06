@@ -209,6 +209,30 @@ def test_create_rod_basic(client):
     assert len(mesh["radii"]) == 21
 
 
+def test_create_rod_follows_direction_sent_by_designer(client):
+    """The designer sends `direction` (and start/end points), not `orientation`.
+    It used to be ignored, so every rod was meshed along +z."""
+    request_data = {
+        "length": 0.5,
+        "base_position": [0.1, 0.2, 0.0],
+        "direction": [1.0, 0.0, 0.0],
+        "segments": 5,
+        "start_point": [0.1, 0.2, 0.0],
+        "end_point": [0.6, 0.2, 0.0],
+    }
+    response = client.post("/api/antenna/rod", json=request_data)
+    assert response.status_code == 200
+    nodes = response.json()["mesh"]["nodes"]
+    assert nodes[0] == pytest.approx([0.1, 0.2, 0.0])
+    assert nodes[-1] == pytest.approx([0.6, 0.2, 0.0])
+
+
+def test_create_rod_orientation_still_accepted(client):
+    request_data = {"length": 1.0, "orientation": [0.0, 1.0, 0.0], "segments": 2}
+    response = client.post("/api/antenna/rod", json=request_data)
+    assert response.json()["mesh"]["nodes"][-1] == pytest.approx([0.0, 1.0, 0.0])
+
+
 def test_create_rod_with_source(client):
     """Test creating a rod with a current source at base."""
     request_data = {
