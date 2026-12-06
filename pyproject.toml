@@ -96,6 +96,7 @@ multi_line_output = 3
 
 [tool.mypy]
 plugins = ["pydantic.mypy"]  # Field defaults, default_factory, BaseSettings
+mypy_path = "optlab/src"  # else the repo folder optlab/ is taken for a namespace package
 python_version = "3.13"  # the Lambda runtime; numpy >= 2.5 stubs need 3.12+ syntax
 warn_return_any = false  # numpy/boto3 return Any everywhere: noise, not findings
 ignore_missing_imports = true  # boto3, scipy, gmsh etc. ship no stubs

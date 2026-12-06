@@ -12,6 +12,7 @@ import {
   generateCustom,
   remeshElementOrientation,
   remeshElementExpressions,
+  setSourceExcitation,
   addLumpedElement,
   addLumpedElementToElement,
   addSource,
@@ -38,6 +39,7 @@ import { loadViewConfigurations, clearViewConfigurations } from '@/store/postpro
 import type { CustomConfig, LumpedElement, Port, Source } from '@/types/models';
 import type { LumpedElementFormInput, SourceFormInput } from '@/api/preprocessor';
 import { validateGeometry } from '@/utils/multiAntennaBuilder';
+import { sourceExcitationChanged } from '@/utils/sourceExpressions';
 import DesignCanvas from './DesignCanvas';
 import TreeViewPanel from './TreeViewPanel';
 import PropertiesPanel from './PropertiesPanel';
@@ -545,6 +547,9 @@ function DesignPage() {
       if (changed) {
         console.log(`Variable change triggers remesh of ${el.name} (${el.id})`);
         dispatch(remeshElementExpressions({ elementId: el.id, resolvedValues: resolved }));
+      } else if (sourceExcitationChanged(el.sources, resolved)) {
+        // Only the excitation (sourceAmplitude/sourcePhase) changed: no re-mesh
+        dispatch(setSourceExcitation({ id: el.id, resolved }));
       }
     }
   }, [variables, elements, dispatch]);
