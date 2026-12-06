@@ -18,13 +18,7 @@ logger = configure_logging("preprocessor")
 
 from .builders import (
     create_custom,
-    create_dipole,
-    create_loop,
-    create_rod,
     custom_to_mesh,
-    dipole_to_mesh,
-    loop_to_mesh,
-    rod_to_mesh,
 )
 from .config import settings
 from .schemas import (
@@ -32,10 +26,9 @@ from .schemas import (
     DipoleRequest,
     GeometryResponse,
     LoopRequest,
-    LumpedElementRequest,
     RodRequest,
-    SourceRequest,
 )
+from .service import build_dipole, build_loop, build_rod, convert_lumped_elements, convert_source
 
 app = FastAPI(
     title="PEEC Antenna Simulator - Preprocessor Service",
@@ -63,39 +56,8 @@ install_error_handlers(app)
 # ---------------------------------------------------------------------------
 
 
-def _convert_source(source: SourceRequest | None) -> dict | None:
-    """Convert a SourceRequest schema to the dict format expected by builders."""
-    if source is None:
-        return None
-    return {
-        "type": source.type,
-        "amplitude": {"real": source.amplitude.real, "imag": source.amplitude.imag},
-        "position": source.position,
-        "series_R": source.series_R,
-        "series_L": source.series_L,
-        "series_C_inv": source.series_C_inv,
-        "tag": source.tag,
-    }
-
-
-def _convert_lumped_elements(
-    elements: list[LumpedElementRequest],
-) -> list[dict] | None:
-    """Convert LumpedElementRequest list to builder dict format."""
-    if not elements:
-        return None
-    return [
-        {
-            "type": le.type,
-            "R": le.R,
-            "L": le.L,
-            "C_inv": le.C_inv,
-            "node_start": le.node_start,
-            "node_end": le.node_end,
-            "tag": le.tag,
-        }
-        for le in elements
-    ]
+_convert_source = convert_source  # used by the custom endpoint
+_convert_lumped_elements = convert_lumped_elements
 
 
 # ---------------------------------------------------------------------------
@@ -129,18 +91,7 @@ async def create_dipole_antenna(
 ):
     """Create a dipole antenna element and generate its mesh."""
     try:
-        element = create_dipole(
-            length=request.length,
-            center_position=request.center_position,
-            orientation=request.orientation,
-            wire_radius=request.wire_radius,
-            gap=request.gap,
-            segments=request.segments,
-            source=_convert_source(request.source),
-            lumped_elements=_convert_lumped_elements(request.lumped_elements),
-            name=request.name,
-        )
-        mesh = dipole_to_mesh(element)
+        element, mesh = build_dipole(request)
         return GeometryResponse(
             element=element.model_dump(),
             mesh=mesh.model_dump(),
@@ -164,18 +115,7 @@ async def create_loop_antenna(
 ):
     """Create a circular loop antenna element and generate its mesh."""
     try:
-        element = create_loop(
-            radius=request.radius,
-            center_position=request.center_position,
-            normal_vector=request.normal_vector,
-            wire_radius=request.wire_radius,
-            gap=request.gap,
-            segments=request.segments,
-            source=_convert_source(request.source),
-            lumped_elements=_convert_lumped_elements(request.lumped_elements),
-            name=request.name,
-        )
-        mesh = loop_to_mesh(element)
+        element, mesh = build_loop(request)
         return GeometryResponse(
             element=element.model_dump(),
             mesh=mesh.model_dump(),
@@ -199,17 +139,7 @@ async def create_rod_antenna(
 ):
     """Create a rod (monopole) antenna element and generate its mesh."""
     try:
-        element = create_rod(
-            length=request.length,
-            base_position=request.base_position,
-            orientation=request.orientation,
-            wire_radius=request.wire_radius,
-            segments=request.segments,
-            source=_convert_source(request.source),
-            lumped_elements=_convert_lumped_elements(request.lumped_elements),
-            name=request.name,
-        )
-        mesh = rod_to_mesh(element)
+        element, mesh = build_rod(request)
         return GeometryResponse(
             element=element.model_dump(),
             mesh=mesh.model_dump(),

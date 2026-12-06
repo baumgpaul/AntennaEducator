@@ -20,6 +20,7 @@ import { generateDipoleMesh, generateLoopMesh, generateRodMesh, generateCustomMe
 import { getNextElementColor } from '@/utils/colors'
 import { runParameterStudy } from '@/store/parameterStudyThunks'
 import { errorMessage } from '@/utils/errors'
+import { applySourceExpressions, sourceExcitationChanged } from '@/utils/sourceExpressions'
 
 /** Element config as stored: flat, or the backend's nested {parameters} form. */
 type ConfigFields = Partial<DipoleConfig & LoopConfig & RodConfig>
@@ -497,7 +498,10 @@ export const remeshElementExpressions = createAsyncThunk(
           return rejectWithValue(`Unknown element type: ${element.type}`)
       }
 
-      return { elementId, mesh: response.mesh, updatedParams, sources: response.element?.sources, newPosition }
+      return {
+        elementId, mesh: response.mesh, updatedParams, sources: response.element?.sources, newPosition,
+        resolvedValues,
+      }
     } catch (error) {
       return rejectWithValue(errorMessage(error, 'Failed to re-mesh element with updated expressions'))
     }
@@ -530,6 +534,18 @@ const designSlice = createSlice({
           state.isSolved = false
         }
         state.elements[index] = { ...state.elements[index], ...updates }
+      }
+    },
+
+    /** Set an element's source excitation from resolved sourceAmplitude/sourcePhase. */
+    setSourceExcitation: (
+      state,
+      action: PayloadAction<{ id: string; resolved: Record<string, number> }>,
+    ) => {
+      const element = state.elements.find(el => el.id === action.payload.id)
+      if (element && sourceExcitationChanged(element.sources, action.payload.resolved)) {
+        element.sources = applySourceExpressions(element.sources, action.payload.resolved)
+        state.isSolved = false
       }
     },
 
@@ -1123,7 +1139,7 @@ const designSlice = createSlice({
       })
       .addCase(remeshElementExpressions.fulfilled, (state, action) => {
         state.meshGenerating = false;
-        const { elementId, mesh, updatedParams, sources, newPosition } = action.payload;
+        const { elementId, mesh, updatedParams, sources, newPosition, resolvedValues } = action.payload;
         const index = state.elements.findIndex(el => el.id === elementId);
         if (index >= 0) {
           const element = state.elements[index];
@@ -1140,6 +1156,8 @@ const designSlice = createSlice({
           if (sources && sources.length > 0) {
             element.sources = sources;
           }
+          // Excitation expressions (amplitude/phase) apply to the rebuilt sources
+          element.sources = applySourceExpressions(element.sources, resolvedValues);
 
           // Update position from resolved expression values
           if (newPosition) {
@@ -1167,6 +1185,7 @@ export const {
   // Element management
   addElement,
   updateElement,
+  setSourceExcitation,
   removeElement,
   duplicateElement,
   setElementVisibility,
