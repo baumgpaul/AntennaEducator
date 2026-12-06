@@ -2,7 +2,7 @@
 
 from typing import Any, List, Optional, Tuple, Union
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 
 from backend.common.models.variables import Variable, VariableContext
 from backend.common.utils.expressions import ExpressionError, parse_numeric_or_expression
@@ -194,7 +194,10 @@ class RodRequest(BaseModel):
         default=(0.0, 0.0, 0.0), description="Base point [x, y, z] in meters (ground point)"
     )
     orientation: Tuple[float, float, float] = Field(
-        default=(0.0, 0.0, 1.0), description="Direction vector [dx, dy, dz] (points from base)"
+        default=(0.0, 0.0, 1.0),
+        # The designer sends "direction"; it used to be ignored (every rod along +z)
+        validation_alias=AliasChoices("orientation", "direction"),
+        description="Direction vector [dx, dy, dz] (points from base); alias: direction",
     )
     wire_radius: float = Field(default=0.001, gt=0, le=1.0, description="Wire radius in meters")
     segments: int = Field(default=21, ge=1, le=1000, description="Number of segments along the rod")
