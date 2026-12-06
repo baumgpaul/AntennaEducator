@@ -105,6 +105,11 @@ services:
       - "8002:8002"   # the browser calls this service directly (VITE_* URL fallback)
     environment:
       <<: *backend-env
+      # Optimizer Lab (admin-only preview): runs in a thread of the service, stored in MinIO
+      ENABLE_OPTIMIZER: "${ENABLE_OPTIMIZER:-false}"
+      USE_S3: "true"
+      S3_ENDPOINT_URL: "http://minio:9000"
+      RESULTS_BUCKET_NAME: "${RESULTS_BUCKET_NAME:-antenna-simulator-results-local}"
     depends_on:
       dynamodb-local:
         condition: service_healthy

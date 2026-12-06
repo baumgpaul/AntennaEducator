@@ -60,6 +60,8 @@ interface RibbonMenuProps {
   /** Show submit button when project belongs to a course */
   showSubmit?: boolean;
   onSubmit?: () => void;
+  /** Extra ribbon groups of the designer tab (e.g. the optimizer preview) */
+  designerExtra?: React.ReactNode;
 }
 
 /**
@@ -74,6 +76,7 @@ function RibbonMenu({
   onAnalysisAction,
   showSubmit,
   onSubmit,
+  designerExtra,
 }: RibbonMenuProps) {
   const dispatch = useAppDispatch();
   const groundPlane = useAppSelector(selectGroundPlane);
@@ -465,6 +468,7 @@ function RibbonMenu({
                   </RibbonGroup>
                 </>
               )}
+              {designerExtra}
             </>
           )}
 

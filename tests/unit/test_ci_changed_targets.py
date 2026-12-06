@@ -36,3 +36,17 @@ def test_fem_libraries_build_the_fem_service():
         False,
     )
     assert mod.OPTIONAL == ("fem",)  # skipped where the deploy config does not enable it
+
+
+def test_code_the_solver_imports_rebuilds_the_solver():
+    assert mod.targets(["optlab/src/optlab/runner.py"]) == (["solver"], False)
+    assert mod.targets(["backend/optimizer/runs.py"]) == (["solver"], False)
+    # preprocessor builders (optimizer) and field computations (async jobs)
+    assert mod.targets(["backend/preprocessor/service.py"]) == (
+        ["preprocessor", "solver"],
+        False,
+    )
+    assert mod.targets(["backend/postprocessor/compute.py"]) == (
+        ["solver", "postprocessor"],
+        False,
+    )

@@ -10,6 +10,7 @@ interface ImportMetaEnv {
   readonly VITE_ASYNC_JOBS?: string
   /** "true" to build FEM Studio (terraform enable_fem); off: not in the bundle */
   readonly VITE_FEATURE_FEM?: string
+  readonly VITE_FEATURE_OPTIMIZER?: string
 }
 
 interface ImportMeta {

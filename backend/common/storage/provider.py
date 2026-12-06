@@ -14,6 +14,10 @@ class ResultType(str, Enum):
     PARAMETER_STUDY = "parameter_study"  # parameter sweep results (can be very large)
     SUBMISSION_SNAPSHOT = "submission_snapshot"  # frozen project state of a submission
     JOB_REQUEST = "job_request"  # queued async solve request (backend/solver/jobs.py)
+    # Optimizer runs (backend/optimizer/runs.py), stored under results/optrun-<id>/
+    OPTIMIZER_SPEC = "optimizer_spec"
+    OPTIMIZER_STATE = "optimizer_state"
+    OPTIMIZER_HISTORY = "optimizer_history"
 
 
 class ResultsStorageProvider(ABC):

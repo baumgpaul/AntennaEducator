@@ -15,7 +15,17 @@ from typing import Iterable, List, Set, Tuple
 
 SERVICES = ("preprocessor", "solver", "postprocessor", "projects", "fem")
 SHARED = ("requirements-lambda.txt", "backend/__init__.py", "backend/common/")
-EXTRA = {"backend/auth/": "projects", "mesher/": "fem", "femsolver/": "fem"}
+# Code a service imports besides its own package. The solver runs field jobs
+# (postprocessor) and optimizer runs (optimizer -> optlab, preprocessor builders).
+EXTRA = {
+    "backend/auth/": ("projects",),
+    "mesher/": ("fem",),
+    "femsolver/": ("fem",),
+    "backend/optimizer/": ("solver",),
+    "optlab/": ("solver",),
+    "backend/preprocessor/": ("solver",),
+    "backend/postprocessor/": ("solver",),
+}
 # Deployed only where enabled (deploy config "optional_services", e.g. enable_fem)
 OPTIONAL = ("fem",)
 
@@ -35,9 +45,9 @@ def targets(paths: Iterable[str]) -> Tuple[List[str], bool]:
             for svc in SERVICES:
                 if path.startswith(f"backend/{svc}/"):
                     services.add(svc)
-            for prefix, svc in EXTRA.items():
+            for prefix, svcs in EXTRA.items():
                 if path.startswith(prefix):
-                    services.add(svc)
+                    services.update(svcs)
     return [s for s in SERVICES if s in services], frontend
 
 

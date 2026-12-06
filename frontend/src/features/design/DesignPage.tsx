@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { Box, Snackbar, Alert, Button } from '@mui/material';
 import { Lock as LockIcon, ArrowBack as BackIcon } from '@mui/icons-material';
 import { debounce } from 'lodash';
@@ -65,6 +65,12 @@ import AddAntennaElementDialog from './dialogs/AddAntennaElementDialog';
 import AddFieldVisualizationDialog from './dialogs/AddFieldVisualizationDialog';
 import AddScalarPlotDialog from './dialogs/AddScalarPlotDialog';
 import SubmitDialog from './dialogs/SubmitDialog';
+
+// Optimizer Lab entry (preview): only in builds with the flag; the literal check drops it otherwise
+const OptimizeButton =
+  import.meta.env.VITE_FEATURE_OPTIMIZER === 'true'
+    ? lazy(() => import('@/features/optimizer/OptimizeButton'))
+    : null;
 import { togglePanel as toggleDocPanel, closePanel as closeDocPanel, clearDocumentation } from '@/store/documentationSlice';
 import { selectVariables, setVariables, resetVariables } from '@/store/variablesSlice';
 import { fetchFolders } from '@/store/foldersSlice';
@@ -1148,6 +1154,13 @@ function DesignPage() {
             solverProgress={solverProgress}
             showSubmit={!!sourceCourseId && !isReadOnly}
             onSubmit={handleSubmitClick}
+            designerExtra={
+              OptimizeButton && !isReadOnly ? (
+                <Suspense fallback={null}>
+                  <OptimizeButton projectId={projectId} />
+                </Suspense>
+              ) : undefined
+            }
           />
         }
         bottomPanel={
