@@ -5,7 +5,7 @@
 #   cd AntennaEducator
 #   .\scripts\setup-dev.ps1
 #
-# Does: Python venv + all packages (backend, mesher, femsolver, dev tools),
+# Does: Python venv + all packages (backend, mesher, femsolver, optlab, dev tools),
 # pre-commit hooks, frontend npm ci, local env files from the templates,
 # private notes repo into .notes/, and checks GitHub/AWS/Terraform access.
 # Never writes real credentials: .env gets a freshly generated local JWT secret,
@@ -45,9 +45,9 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) { python -m venv .venv }
 $py = Join-Path $repoRoot ".venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip --quiet
 # Same set as the CI "fem" job, plus pre-commit
-& $py -m pip install -e ".[dev,aws]" -e "mesher[dev]" -e "femsolver[dev]" pre-commit --quiet
+& $py -m pip install -e ".[dev,aws]" -e "mesher[dev]" -e "femsolver[dev]" -e "optlab[dev]" pre-commit --quiet
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
-Ok "backend + mesher + femsolver installed"
+Ok "backend + mesher + femsolver + optlab installed"
 & $py -m pre_commit install | Out-Null
 Ok "pre-commit hooks installed (commit with the venv activated)"
 
