@@ -9,13 +9,14 @@ Run from the repo root with `.venv` activated (or call `.venv\Scripts\python.exe
 Pick the parts from `git diff --name-only origin/main...` plus uncommitted changes, unless the
 argument says otherwise. Run independent parts in parallel; report pass/fail with counts.
 
-**backend** (`backend/`, `tests/`, `pyproject.toml`):
+**backend** (`backend/`, `tests/`, `optlab/`, `pyproject.toml`):
 ```powershell
-black --check backend/ tests/
-isort --check-only backend/ tests/
-ruff check backend/ tests/
+black --check backend/ tests/ optlab/
+isort --check-only backend/ tests/ optlab/
+ruff check backend/ tests/ optlab/
 mypy backend
 pytest tests/unit/ -x -q --tb=short
+pytest -q optlab/tests                    # optimizer library
 pytest tests/integration/ -q --tb=short   # in-process; can be slow locally (firewall), CI is the reference
 ```
 Formatting failures: run `black backend/ tests/` / `isort backend/ tests/` and show the diff.

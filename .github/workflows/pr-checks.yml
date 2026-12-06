@@ -64,22 +64,25 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev,aws]"
+        run: pip install -e ".[dev,aws]" -e "optlab[dev]"
 
       - name: Black (formatting)
-        run: black --check backend/ tests/
+        run: black --check backend/ tests/ optlab/
 
       - name: isort (imports)
-        run: isort --check-only backend/ tests/
+        run: isort --check-only backend/ tests/ optlab/
 
       - name: Ruff (linting)
-        run: ruff check backend/ tests/
+        run: ruff check backend/ tests/ optlab/
 
       - name: mypy (types)
         run: mypy backend
 
       - name: Unit tests
         run: pytest tests/unit/ -x -q --tb=short --junitxml=junit-backend.xml
+
+      - name: Optimizer library tests (optlab)
+        run: pytest -q optlab/tests
 
       # In-process (TestClient) tests; ones needing running services skip
       - name: Integration tests
