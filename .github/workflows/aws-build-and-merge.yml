@@ -110,7 +110,7 @@ jobs:
       - name: Backend unit tests (what is shipped)
         if: steps.targets.outputs.services != ''
         run: |
-          pip install -e ".[dev,aws]" --quiet
+          pip install -e ".[dev,aws]" -e "optlab[dev]" --quiet
           pytest tests/unit/ -x -q --tb=short
 
       - name: Configure AWS credentials (OIDC)
