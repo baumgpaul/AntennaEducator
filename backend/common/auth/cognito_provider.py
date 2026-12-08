@@ -19,7 +19,7 @@ import requests
 from botocore.exceptions import ClientError
 
 from backend.common.auth.identity import TokenData, TokenResponse, UserIdentity, UserRole
-from backend.common.auth.provider import AuthProvider
+from backend.common.auth.provider import AuthProvider, RegistrationInputError
 from backend.common.auth.token_costs import TOKEN_SCHEME
 
 logger = logging.getLogger(__name__)
@@ -161,7 +161,12 @@ class CognitoAuthProvider(AuthProvider):
             if code == "UsernameExistsException":
                 raise ValueError("Email already registered")
             if code == "InvalidPasswordException":
-                raise ValueError("Password does not meet requirements")
+                # e.g. "Password did not conform with policy: Password must have
+                # uppercase characters" → keep the part after the colon
+                detail = msg.split(":", 1)[-1].strip() or "Password does not meet requirements"
+                raise RegistrationInputError(detail)
+            if code == "InvalidParameterException":
+                raise RegistrationInputError(msg)
             raise ValueError(msg)
 
         # Auto-confirm to skip email verification flow

@@ -7,7 +7,6 @@ import {
   CognitoUserPool,
   CognitoUser,
   AuthenticationDetails,
-  CognitoUserAttribute,
   CognitoRefreshToken,
   type CognitoUserSession,
 } from 'amazon-cognito-identity-js'
@@ -15,6 +14,7 @@ import type { IAuthService, LoginCredentials, RegisterData, AuthResponse, AuthTo
 import type { User } from '@/types/models'
 import { getCurrentUser as fetchProfile } from '@/api/auth'
 import { clearStoredSession } from './session'
+import { registerViaBackend } from './backendRegister'
 
 export class CognitoAuthService implements IAuthService {
   private userPool: CognitoUserPool
@@ -106,56 +106,9 @@ export class CognitoAuthService implements IAuthService {
    * Register new user
    */
   async register(data: RegisterData): Promise<AuthResponse> {
-    return new Promise((resolve, reject) => {
-      const attributeList: CognitoUserAttribute[] = [
-        new CognitoUserAttribute({
-          Name: 'email',
-          Value: data.email,
-        }),
-        new CognitoUserAttribute({
-          Name: 'preferred_username',
-          Value: data.username,
-        }),
-      ]
-
-      this.userPool.signUp(
-        data.email,
-        data.password,
-        attributeList,
-        [],
-        (err, result) => {
-          if (err) {
-            reject(new Error(err.message || 'Registration failed'))
-            return
-          }
-
-          if (!result) {
-            reject(new Error('Registration failed - no result'))
-            return
-          }
-
-          const user: User = {
-            id: result.userSub,
-            email: data.email,
-            username: data.username,
-            is_approved: true,
-            is_admin: false,
-            created_at: new Date().toISOString(),
-          }
-
-          // Return registration success WITHOUT logging in
-          // User must verify email before they can login
-          resolve({
-            user,
-            tokens: {
-              accessToken: '',
-              refreshToken: '',
-            },
-            message: 'Registration successful. Please check your email to verify your account before logging in.',
-          })
-        }
-      )
-    })
+    // Through the backend: it signs up at Cognito *and* writes the profile that
+    // waits for admin approval (a direct Cognito sign-up skipped the profile)
+    return registerViaBackend(data)
   }
 
   /**

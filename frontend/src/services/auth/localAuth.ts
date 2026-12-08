@@ -7,6 +7,7 @@ import { authClient } from '@/api/client'
 import type { IAuthService, LoginCredentials, RegisterData, AuthResponse, AuthTokens } from './types'
 import type { User } from '@/types/models'
 import { clearStoredSession } from './session'
+import { registerViaBackend } from './backendRegister'
 
 export class LocalAuthService implements IAuthService {
   /**
@@ -59,28 +60,7 @@ export class LocalAuthService implements IAuthService {
    * Returns user object, requires separate login to get token
    */
   async register(data: RegisterData): Promise<AuthResponse> {
-    try {
-      // Backend returns user object: {id, email, username, is_approved, is_admin, cognito_sub, created_at}
-      const response = await authClient.post<User>('/api/auth/register', data)
-      const user = response.data
-
-      // Registration doesn't return a token - user must login separately
-      // This is intentional to separate registration from authentication
-      return {
-        user,
-        tokens: {
-          accessToken: '',  // No token on registration
-          refreshToken: undefined,
-        },
-      }
-    } catch (caught) {
-      const error = caught as { response?: { status?: number; data?: { detail?: string } } }
-      // Handle specific error cases
-      if (error.response?.status === 400) {
-        throw new Error(error.response?.data?.detail || 'Email already registered', { cause: caught })
-      }
-      throw error
-    }
+    return registerViaBackend(data)
   }
 
   /**
