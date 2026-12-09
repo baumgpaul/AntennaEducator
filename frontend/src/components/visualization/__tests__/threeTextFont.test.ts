@@ -22,6 +22,23 @@ describe('3D text labels under the CSP', () => {
     expect(offenders).toEqual([]);
   });
 
+  // threeTextConfig.ts switches off troika's blob: worker on the copy *we* import.
+  // If drei gets its own nested copy (a version bump on one side only), drei's
+  // <Text> still starts the worker, the CSP blocks it and the labels fail.
+  it('ships a single troika-three-text copy, shared with drei', () => {
+    const lock = Object.values(
+      import.meta.glob('/package-lock.json', { query: '?raw', import: 'default', eager: true }),
+    )[0] as string;
+    const copies = Object.keys(JSON.parse(lock).packages).filter((p) =>
+      /(^|\/)node_modules\/troika-(three-text|three-utils|worker-utils)$/.test(p),
+    );
+    expect(copies.sort()).toEqual([
+      'node_modules/troika-three-text',
+      'node_modules/troika-three-utils',
+      'node_modules/troika-worker-utils',
+    ]);
+  });
+
   it('finds the 3D label components (the scan is not vacuous)', () => {
     const withText = Object.values(sources).filter((src) => IMPORTS_DREI_TEXT.test(src));
     expect(withText.length).toBeGreaterThanOrEqual(3);
