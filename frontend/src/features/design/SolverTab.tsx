@@ -39,7 +39,8 @@ import type { FieldDefinition } from '@/types/fieldDefinitions';
 import { defaultFieldRegion } from './defaultFieldRegion';
 import type { ParameterStudyConfig } from '@/types/parameterStudy';
 import { runParameterStudy } from '@/store/parameterStudyThunks';
-import { selectParameterStudy, selectParameterStudyConfig, selectSolveMode } from '@/store/solverSlice';
+import { selectFrequencySweep, selectParameterStudy, selectParameterStudyConfig, selectSolveMode } from '@/store/solverSlice';
+import { sweepPointCount } from './solveStatus';
 
 /**
  * SolverTab - New 3-panel layout for solver workflow
@@ -84,6 +85,8 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
   const isSolved = useSelector(selectIsSolved);
   const portQuantitiesRequested = useSelector(selectPortQuantitiesRequested);
   const parameterStudy = useSelector(selectParameterStudy);
+  const frequencySweep = useSelector(selectFrequencySweep);
+  const sweepPoints = sweepPointCount(parameterStudy, frequencySweep);
   const parameterStudyConfig = useSelector(selectParameterStudyConfig);
   const solveMode = useSelector(selectSolveMode);
 
@@ -279,7 +282,7 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
               Solve Control
               {/* Determine display state for Solve Control */}
               {(() => {
-                const hasResults = !!(results || (solveMode === 'sweep' && parameterStudy));
+                const hasResults = !!(results || (solveMode === 'sweep' && sweepPoints > 0));
                 const isSolving = simulationStatus === 'running' || sweepInProgress;
                 const isError = simulationStatus === 'failed';
                 // In sweep mode, the nominal-restore remesh briefly sets isSolved=false;
@@ -323,7 +326,7 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
                 // Solved
                 if (hasResults && (solverWorkflowState === 'solved' || solverWorkflowState === 'postprocessing-ready')) {
                   const label = solveMode === 'sweep'
-                    ? `Solved (Sweep) — ${parameterStudy?.results?.length ?? 0} points`
+                    ? `Solved (Sweep) — ${sweepPoints} points`
                     : `Solved @ ${(typeof currentFrequency === 'number' && currentFrequency > 0 ? currentFrequency : 0).toFixed(1)} MHz`;
                   return (
                     <>
