@@ -18,6 +18,10 @@ updates:
       # 0.x "minor" that is really breaking: 0.5 requires ESLint 9
       - dependency-name: eslint-plugin-react-refresh
         versions: [">=0.5"]
+      # Must stay on the version @react-three/drei uses (one copy in the
+      # bundle, else 3D labels break under the CSP); bump with drei
+      - dependency-name: troika-three-text
+        versions: [">=0.53"]
     groups:
       frontend:
         update-types: [minor, patch]
