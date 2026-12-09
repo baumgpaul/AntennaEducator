@@ -15,6 +15,7 @@ load_dotenv()
 
 from backend.auth.schemas import Token, UserCreate, UserLogin, UserResponse
 from backend.common.auth import UserIdentity, create_auth_provider, get_current_user_allow_pending
+from backend.common.auth.provider import RegistrationInputError
 from backend.common.utils.error_handler import install_error_handlers
 from backend.common.utils.logging_config import configure_logging
 
@@ -66,12 +67,16 @@ async def register(user_data: UserCreate):
             username=user_data.username,
             password=user_data.password,
         )
+    except RegistrationInputError as exc:
+        # Says what to fix (password policy …) without revealing other accounts
+        logger.info("Registration rejected (input): %s", exc)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except ValueError as exc:
         # Generic message to prevent username/email enumeration
         logger.info("Registration rejected: %s", exc)
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            detail="Registration failed. Please check your input.",
+            detail="Registration failed. Please check your input, or log in if you have an account.",
         )
     except Exception:
         logger.error("Registration error for user %r", user_data.username)

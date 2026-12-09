@@ -51,6 +51,23 @@ class TestRegistrationEnumeration:
         assert "already" not in resp.json()["detail"].lower()
 
     @patch("backend.auth.main.create_auth_provider")
+    def test_password_policy_message_is_shown(self, mock_factory, client):
+        from backend.common.auth.provider import RegistrationInputError
+
+        provider = AsyncMock()
+        provider.register.side_effect = RegistrationInputError(
+            "Password must have uppercase characters"
+        )
+        mock_factory.return_value = provider
+
+        resp = client.post(
+            "/api/auth/register",
+            json={"email": "p@q.com", "username": "newp", "password": "weakpass1"},
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Password must have uppercase characters"
+
+    @patch("backend.auth.main.create_auth_provider")
     def test_internal_error_gives_500(self, mock_factory, client):
         provider = AsyncMock()
         provider.register.side_effect = RuntimeError("DB connection lost")

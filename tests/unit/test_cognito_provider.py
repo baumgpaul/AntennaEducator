@@ -189,3 +189,52 @@ def _other_keys():
         serialization.NoEncryption(),
     )
     return pem, None
+
+
+# ── Registration ──────────────────────────────────────────────────────────────
+
+
+def _client_error(code: str, message: str):
+    from botocore.exceptions import ClientError
+
+    return ClientError({"Error": {"Code": code, "Message": message}}, "SignUp")
+
+
+class TestCognitoRegister:
+    """The SPA registers through the backend, which also writes the pending profile."""
+
+    @pytest.mark.asyncio
+    async def test_register_writes_pending_profile(self, provider):
+        provider._cognito.sign_up.return_value = {"UserSub": "sub-new"}
+
+        user = await provider.register("new@uni.example", "newbie", "Str0ngPwd")
+
+        assert user.is_approved is False
+        item = provider._table.put_item.call_args.kwargs["Item"]
+        assert item["PK"] == "USER#sub-new"
+        assert item["IsApproved"] is False
+        assert item["Email"] == "new@uni.example"
+        assert item["Username"] == "newbie"
+
+    @pytest.mark.asyncio
+    async def test_password_policy_message_is_kept(self, provider):
+        from backend.common.auth.provider import RegistrationInputError
+
+        provider._cognito.sign_up.side_effect = _client_error(
+            "InvalidPasswordException",
+            "Password did not conform with policy: Password must have uppercase characters",
+        )
+        with pytest.raises(RegistrationInputError, match="^Password must have uppercase"):
+            await provider.register("new@uni.example", "newbie", "weakpass1")
+        provider._table.put_item.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_duplicate_email_is_a_plain_value_error(self, provider):
+        from backend.common.auth.provider import RegistrationInputError
+
+        provider._cognito.sign_up.side_effect = _client_error(
+            "UsernameExistsException", "An account with the given email already exists."
+        )
+        with pytest.raises(ValueError) as info:
+            await provider.register("old@uni.example", "again", "Str0ngPwd")
+        assert not isinstance(info.value, RegistrationInputError)

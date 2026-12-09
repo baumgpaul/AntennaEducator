@@ -11,6 +11,14 @@ from typing import Optional
 from backend.common.auth.identity import TokenData, TokenResponse, UserIdentity
 
 
+class RegistrationInputError(ValueError):
+    """Registration input was rejected for a reason the user may see.
+
+    E.g. the password policy. Unlike a plain ``ValueError`` (duplicate
+    e-mail, …) the message reveals nothing about other accounts.
+    """
+
+
 class AuthProvider(ABC):
     """Strategy interface for authentication."""
 
