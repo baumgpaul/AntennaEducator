@@ -33,18 +33,31 @@ describe('registration goes through the backend (ACC-03: admin sees new users)',
     expect(result.tokens.accessToken).toBe('');
   });
 
-  it('shows the backend message for a rejected input (400)', async () => {
-    postMock.mockRejectedValue({ response: { status: 400, data: { detail: 'Password must have numeric characters' } } });
+  // The API client's interceptor rejects with an ApiError {message, status, details}
+  it('shows the backend message for a duplicate e-mail, not "status code 400"', async () => {
+    postMock.mockRejectedValue({
+      message: 'Request failed with status code 400',
+      status: 400,
+      details: { detail: 'Registration failed. Please check your input, or log in if you have an account.' },
+    });
 
-    await expect(registerViaBackend(data)).rejects.toThrow('Password must have numeric characters');
+    await expect(registerViaBackend(data)).rejects.toThrow(/or log in if you have an account/);
   });
 
   it('turns a validation list (422) into readable text', async () => {
     postMock.mockRejectedValue({
-      response: { status: 422, data: { detail: [{ msg: 'Value error, Password must not exceed 72 bytes' }] } },
+      message: 'Request failed with status code 422',
+      status: 422,
+      details: { detail: [{ msg: 'Value error, Password must not exceed 72 bytes' }] },
     });
 
     await expect(registerViaBackend(data)).rejects.toThrow(/^Password must not exceed 72 bytes$/);
+  });
+
+  it('also reads a raw axios error', async () => {
+    postMock.mockRejectedValue({ response: { status: 400, data: { detail: 'Password must have numeric characters' } } });
+
+    await expect(registerViaBackend(data)).rejects.toThrow('Password must have numeric characters');
   });
 
   it('passes other errors through unchanged', async () => {
