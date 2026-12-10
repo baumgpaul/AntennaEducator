@@ -162,6 +162,49 @@ describe('SolverTab', () => {
     expect(screen.getByText('Compute Postprocessing')).not.toBeDisabled();
   });
 
+  // Course examples (M1, M6, M8, M9) keep their sweep in the older frequencySweep
+  // format with parameterStudy null; they were shown as "Unsolved".
+  it('shows a frequency sweep stored only in frequencySweep as solved', () => {
+    mockState.solver.solverState = 'solved';
+    mockState.solver.solveMode = 'sweep';
+    mockState.solver.frequencySweep = {
+      frequencies: [200e6, 210e6, 220e6],
+      results: [{}, {}, {}],
+      completedCount: 3,
+      totalCount: 3,
+      isComplete: true,
+      currentDistributions: [],
+    };
+
+    render(
+      <SolverTab
+        elements={mockElements}
+        selectedElementId={null}
+        onElementSelect={() => {}}
+        onElementVisibilityToggle={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Solved (Sweep) — 3 points')).toBeInTheDocument();
+    expect(screen.queryByText('Unsolved')).not.toBeInTheDocument();
+  });
+
+  it('still shows Unsolved in sweep mode without any sweep results', () => {
+    mockState.solver.solverState = 'solved';
+    mockState.solver.solveMode = 'sweep';
+
+    render(
+      <SolverTab
+        elements={mockElements}
+        selectedElementId={null}
+        onElementSelect={() => {}}
+        onElementVisibilityToggle={() => {}}
+      />
+    );
+
+    expect(screen.getByText('Unsolved')).toBeInTheDocument();
+  });
+
   it('dispatches directivity request when clicking Add Directivity', () => {
     render(
       <SolverTab
