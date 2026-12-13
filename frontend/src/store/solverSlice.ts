@@ -12,6 +12,7 @@ import { runParameterStudy } from '@/store/parameterStudyThunks';
 import type { FieldDefinition } from '@/types/fieldDefinitions';
 import { solveMultiAntenna } from '@/api/solver';
 import { notifySolverWarnings } from './solverWarnings';
+import { BatchedSweep } from './sweepBatches';
 import { computeFarField, computeNearField } from '@/api/postprocessor';
 import { generateObservationPoints } from '@/utils/fieldGeneration';
 import { convertElementToAntennaInput } from '@/utils/multiAntennaBuilder';
@@ -377,46 +378,32 @@ export const runFrequencySweep = createAsyncThunk<
       }
     }
 
-    // Run simulations for each frequency
-    const results: MultiAntennaSolutionResponse[] = [];
-    const currentDistributions: Array<{
-      frequency: number;
-      currents: number[][];
-    }> = [];
+    // Solve in batches: one /solve/multi/sweep request per batch (sweepBatches.ts)
+    const total = frequencies.length;
+    dispatch(setProgress(0));
+    dispatch(setSweepProgress({ current: 0, total }));
+    const sweep = new BatchedSweep(total, (done) => {
+      dispatch(setProgress(Math.round((done / total) * 100)));
+      dispatch(setSweepProgress({ current: done, total }));
+    });
+    const { config } = withGroundPlane({ ...request, frequency: frequencies[0] }, getState());
+    const geometry = { antennas: request.antennas, config };
+    frequencies.forEach((frequency, i) => sweep.push(geometry, i, frequency));
+    const results = await sweep.results();
 
     const shownWarnings = new Set<string>();
-    for (let i = 0; i < frequencies.length; i++) {
-      const frequency = frequencies[i];
-
-      // Update progress
-      dispatch(setProgress(Math.round((i / frequencies.length) * 100)));
-      dispatch(setSweepProgress({ current: i + 1, total: frequencies.length }));
-
-      // Create request for this frequency
-      const freqRequest: MultiAntennaRequest = {
-        ...request,
-        frequency,
-      };
-
-      // Call solver
-      const result = await solveMultiAntenna(withGroundPlane(freqRequest, getState()));
+    const currentDistributions = results.map((result, i) => {
       notifySolverWarnings(dispatch, result, shownWarnings);
-      results.push(result);
-
-      // Extract current magnitudes per antenna
-      const antennaCurrents: number[][] = result.antenna_solutions.map((solution) => {
-        return parseComplexArray(solution.branch_currents).map((current) => {
+      // Current magnitudes per antenna
+      const currents: number[][] = result.antenna_solutions.map((solution) =>
+        parseComplexArray(solution.branch_currents).map((current) => {
           const real = current.real || 0;
           const imag = current.imag || 0;
           return Math.sqrt(real * real + imag * imag);
-        });
-      });
-
-      currentDistributions.push({
-        frequency,
-        currents: antennaCurrents,
-      });
-    }
+        }),
+      );
+      return { frequency: frequencies[i], currents };
+    });
 
     // Reset progress
     dispatch(setProgress(100));

@@ -294,3 +294,25 @@ class MultiAntennaSolutionResponse(BaseModel):
     warnings: List[str] = Field(
         default_factory=list, description="Model-validity warnings to show the user"
     )
+
+
+class MultiAntennaSweepRequest(BaseModel):
+    """The /solve/multi input at several frequencies, solved in one request."""
+
+    frequencies: List[float] = Field(..., min_length=1, description="Frequencies [Hz]")
+    antennas: List[AntennaInput] = Field(..., min_length=1, description="List of antennas to solve")
+    config: SolverConfiguration = Field(default_factory=SolverConfiguration)
+
+    @field_validator("frequencies")
+    @classmethod
+    def _positive(cls, frequencies: List[float]) -> List[float]:
+        if any(not (f > 0 and math.isfinite(f)) for f in frequencies):
+            raise ValueError("Frequencies must be positive")
+        return frequencies
+
+
+class MultiAntennaSweepResponse(BaseModel):
+    """One /solve/multi result per requested frequency, in request order."""
+
+    frequencies: List[float]
+    results: List[MultiAntennaSolutionResponse]

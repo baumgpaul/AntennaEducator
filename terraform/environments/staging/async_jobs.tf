@@ -44,8 +44,10 @@ resource "aws_lambda_event_source_mapping" "jobs" {
   function_name    = module.lambda_solver.function_name
   batch_size       = 1
   scaling_config {
-    # Leaves 5 of the solver's 10 reserved executions for synchronous solves
-    maximum_concurrency = 5
+    # Big solves and sweep batches of a whole class run here; leaves 20 of the
+    # solver's 40 reserved executions for inline (small) requests. The solver's
+    # reserved concurrency still bounds the total, so this adds no cost.
+    maximum_concurrency = 20
   }
 }
 

@@ -55,6 +55,13 @@ export interface MultiAntennaRequest {
   config?: SolverConfiguration
 }
 
+/** The /solve/multi input at several frequencies (POST /api/solve/multi/sweep) */
+export interface MultiAntennaSweepRequest {
+  frequencies: number[]        // [Hz]
+  antennas: AntennaInput[]
+  config?: SolverConfiguration
+}
+
 export interface AntennaSolution {
   antenna_id: string
   branch_currents: Array<number | string | { real: number; imag: number }>

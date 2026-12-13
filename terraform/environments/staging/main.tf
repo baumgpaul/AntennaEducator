@@ -365,7 +365,7 @@ module "lambda_preprocessor" {
 
   memory_size                    = 512
   timeout                        = 30
-  reserved_concurrent_executions = 5  # Mesh generation — moderate traffic
+  reserved_concurrent_executions = 20 # Mesh generation — a class remeshing at once (see solver)
 
   environment_variables = {
     USE_COGNITO              = "true"
@@ -399,8 +399,17 @@ module "lambda_solver" {
 
   memory_size                    = 2048
   timeout                        = local.solver_timeout
-  # Most expensive — hard cap concurrent solves; +2 for optimizer chunks (optimizer.tf)
-  reserved_concurrent_executions = var.enable_optimizer ? 12 : 10
+  # Class-scale caps (solver 40, preprocessor 20, postprocessor 20, projects 10).
+  # Reserved concurrency is both a guarantee and a hard cap: above it AWS answers
+  # 429 at once (the SPA's compute clients retry with backoff, ~15 s at most).
+  # 40 lets a class of ~30-40 students solve at the same time (sweeps go in
+  # batches of up to 25 frequencies, 4 batches per user in parallel). The cap
+  # stays because it bounds the worst case: 42 x 2 GB around the clock is
+  # ~5 USD/hour for the solver, ~8.6 USD/hour for all API Lambdas together
+  # (was ~2.7). Idle costs nothing. The AWS account is shared (limit 400):
+  # keep at least 100 unreserved for the other projects — all caps here add up
+  # to 94. +2 for optimizer chunks (optimizer.tf).
+  reserved_concurrent_executions = var.enable_optimizer ? 42 : 40
 
   environment_variables = {
     USE_COGNITO          = "true"
@@ -444,7 +453,7 @@ module "lambda_postprocessor" {
 
   memory_size                    = 2048
   timeout                        = 300
-  reserved_concurrent_executions = 5  # Field computation — moderate traffic
+  reserved_concurrent_executions = 20 # Field computation — a class at once (see solver)
 
   environment_variables = {
     USE_COGNITO                = "true"

@@ -108,8 +108,32 @@ const refreshAccessToken = async (): Promise<string> => {
   }
 }
 
+// A whole class solving at once exceeds the Lambdas' reserved concurrency; AWS
+// then answers 429 (or 503) without running the request. Compute requests have
+// no side effects, so the compute clients wait and send them again: exponential
+// backoff from 0.25 s to 2 s with jitter, at most 10 retries (about 15 s).
+export const THROTTLE_RETRIES = 10
+const THROTTLE_BASE_MS = 250
+const THROTTLE_MAX_MS = 2000
+
+/** Wait before retry `attempt` (0-based): a random time in the upper half of the ceiling. */
+export function throttleRetryDelay(attempt: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(THROTTLE_MAX_MS, THROTTLE_BASE_MS * 2 ** attempt)
+  return ceiling / 2 + (random() * ceiling) / 2
+}
+
+const isThrottled = (status?: number) => status === 429 || status === 503
+
+interface ClientOptions {
+  /** Retry 429/503 answers; only for idempotent (compute) services. */
+  retryThrottled?: boolean
+}
+
 // Create base Axios instance
-export const createApiClient = (baseURL: string): AxiosInstance => {
+export const createApiClient = (
+  baseURL: string,
+  { retryThrottled = false }: ClientOptions = {},
+): AxiosInstance => {
   const instance = axios.create({
     baseURL,
     timeout: 300000, // 5 minutes (solver/postprocessor can take time)
@@ -153,7 +177,22 @@ export const createApiClient = (baseURL: string): AxiosInstance => {
   instance.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
-      const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+      const originalRequest = error.config as InternalAxiosRequestConfig & {
+        _retry?: boolean
+        _throttleRetries?: number
+      }
+
+      const throttleAttempt = originalRequest?._throttleRetries ?? 0
+      if (
+        retryThrottled &&
+        originalRequest &&
+        isThrottled(error.response?.status) &&
+        throttleAttempt < THROTTLE_RETRIES
+      ) {
+        originalRequest._throttleRetries = throttleAttempt + 1
+        await new Promise((resolve) => setTimeout(resolve, throttleRetryDelay(throttleAttempt)))
+        return instance(originalRequest)
+      }
 
       const apiError: ApiError = {
         message: error.message,
@@ -250,9 +289,9 @@ export const createApiClient = (baseURL: string): AxiosInstance => {
 }
 
 // Create service-specific clients
-export const preprocessorClient = createApiClient(getPreprocessorURL())
-export const solverClient = createApiClient(getSolverURL())
-export const postprocessorClient = createApiClient(getPostprocessorURL())
+export const preprocessorClient = createApiClient(getPreprocessorURL(), { retryThrottled: true })
+export const solverClient = createApiClient(getSolverURL(), { retryThrottled: true })
+export const postprocessorClient = createApiClient(getPostprocessorURL(), { retryThrottled: true })
 export const projectsClient = createApiClient(getProjectsURL())
 export const authClient = createApiClient(getAuthURL())
 
