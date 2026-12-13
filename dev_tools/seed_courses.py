@@ -115,6 +115,12 @@ MODULES = [
         "description": "Parasitic reflector and director, mutual coupling, directivity and front-to-back ratio.",
         "project_name": "M9 — Three-Element Yagi-Uda",
     },
+    {
+        "dir": "09b_yagi_uda_six_element",
+        "name": "Module 9b: Optimised Six-Element Yagi-Uda",
+        "description": "Four directors and an optimised geometry: 12.7 dBi and a 50 Ω match at 300 MHz, but narrowband.",
+        "project_name": "M9b — Six-Element Yagi-Uda (optimized)",
+    },
 ]
 
 

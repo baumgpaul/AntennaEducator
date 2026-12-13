@@ -893,6 +893,79 @@ def generate_module_09(force: bool) -> None:
     save_json(sc_path, {"requested_fields": []})
 
 
+# Six-element Yagi optimised at 300 MHz: reflector, driven dipole, 4 directors
+YAGI6_X = [-0.18699, 0.0, 0.14243, 0.43775, 0.75003, 1.10785]  # boom positions [m]
+YAGI6_L = [0.47883, 0.46554, 0.44448, 0.42975, 0.42725, 0.42571]  # element lengths [m]
+YAGI6_WIRE_RADIUS = 0.00337  # 0.00337 λ at 300 MHz
+
+
+def generate_module_09b(force: bool) -> None:
+    """Module 9b: optimised six-element Yagi-Uda (12.7 dBi, ~50 Ω at 300 MHz)."""
+    module_dir = COURSES_DIR / "09b_yagi_uda_six_element"
+    ds_path = module_dir / "design_state.json"
+    sr_path = module_dir / "simulation_results.json"
+    sc_path = module_dir / "simulation_config.json"
+
+    if ds_path.exists() and not force:
+        log.info("  Module 09b: already exists, skipping")
+        return
+
+    log.info("  Module 09b: optimised 6-element Yagi-Uda (280–320 MHz sweep)")
+
+    # Boom along x, elements along z centred at z = 0; the beam points to +x
+    built = []
+    for i, (x, length) in enumerate(zip(YAGI6_X, YAGI6_L)):
+        if i == 1:
+            built.append(
+                make_dipole_element(
+                    element_id="yagi6_module09b_driven",
+                    name=f"Driven Dipole ({length:.3f} m)",
+                    length=length,
+                    wire_radius=YAGI6_WIRE_RADIUS,
+                    gap=0.001,
+                    segments=21,
+                    color="#FF8C00",
+                )
+            )
+            continue
+        role, element_id, color = (
+            ("Reflector", "yagi6_module09b_reflector", "#8E24AA")
+            if i == 0
+            else (f"Director {i - 1}", f"yagi6_module09b_director{i - 1}", "#00897B")
+        )
+        built.append(
+            make_rod_element(
+                element_id=element_id,
+                name=f"{role} ({length:.3f} m)",
+                start=[x, 0.0, -length / 2],
+                end=[x, 0.0, length / 2],
+                wire_radius=YAGI6_WIRE_RADIUS,
+                segments=21,
+                fed=False,
+                color=color,
+            )
+        )
+
+    design_state = {"elements": [fe for fe, _, _ in built], "variables": [], "version": 3}
+    antennas = [make_antenna_input(fe["id"], be, bm) for fe, be, bm in built]
+
+    freqs = np.linspace(280e6, 320e6, 9).tolist()
+    sim_results = sweep_results(antennas, freqs, SolverConfiguration())
+    # Show the design frequency, not the last sweep point
+    i300 = freqs.index(300e6)
+    sweep = sim_results["frequencySweep"]
+    sim_results.update(
+        currentFrequency=300.0,
+        selectedFrequencyHz=300e6,
+        multiAntennaResults=sweep["results"][i300],
+        currentDistribution=sweep["currentDistributions"][i300]["currents"][1],
+    )
+
+    save_json(ds_path, design_state)
+    save_json(sr_path, sim_results)
+    save_json(sc_path, {"requested_fields": []})
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 
 MODULE_GENERATORS = {
@@ -905,6 +978,7 @@ MODULE_GENERATORS = {
     "07": generate_module_07,
     "08": generate_module_08,
     "09": generate_module_09,
+    "09b": generate_module_09b,
 }
 
 
