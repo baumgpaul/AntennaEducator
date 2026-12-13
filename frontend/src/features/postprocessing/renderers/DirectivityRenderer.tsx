@@ -4,6 +4,7 @@ import { useAppSelector } from '../../../store/hooks';
 import * as THREE from 'three';
 import { createColorArray } from '../../../utils/colorMaps';
 import type { ColorMapType } from '@/utils/colorMaps';
+import { directivitySphere } from './directivityGeometry';
 
 interface DirectivityRendererProps {
   item: ViewItem;
@@ -70,70 +71,15 @@ export const DirectivityRenderer: React.FC<DirectivityRendererProps> = ({
     return createColorArray(processedDirectivity, colorMap as ColorMapType, min, max);
   }, [processedDirectivity, colorMap, min, max]);
 
-  // Create sphere geometry with vertices matching theta/phi sampling
+  // Sphere with one vertex per (θ, φ) sample, stretched by the linear directivity
   const geometry = useMemo(() => {
     if (!theta_angles || !phi_angles || processedDirectivity.length === 0) return null;
-    console.log('[DirectivityRenderer] Creating geometry:', {
-      totalPoints: theta_angles.length * phi_angles.length,
-      thetaAngles: theta_angles.length,
-      phiAngles: phi_angles.length,
-      directivityData: processedDirectivity.length
-    });
-
-    // Use actual theta and phi dimensions from the data
-    const thetaCount = theta_angles.length; // Number of theta samples (e.g., 43)
-    const phiCount = phi_angles.length;     // Number of phi samples (e.g., 64)
-
-    console.log('[DirectivityRenderer] Sphere segments:', {
-      thetaSegments: thetaCount - 1,
-      phiSegments: phiCount - 1
-    });
-
-    const sphereGeometry = new THREE.SphereGeometry(
-      0.5 * sizeFactor, // Base radius 0.5mm
-      phiCount - 1,     // widthSegments (phi direction)
-      thetaCount - 1    // heightSegments (theta direction)
-    );
-
-    const numVertices = sphereGeometry.attributes.position.count;
-    console.log('[DirectivityRenderer] Sphere vertices:', numVertices, 'vs directivity points:', processedDirectivity.length);
-
-    // Apply vertex colors
-    const colorAttribute = new Float32Array(colors);
-    sphereGeometry.setAttribute('color', new THREE.BufferAttribute(colorAttribute, 3));
-
-    // Displace vertices by directivity magnitude (radial scaling)
-    const positions = sphereGeometry.attributes.position.array as Float32Array;
-    for (let i = 0; i < positions.length; i += 3) {
-      const vertexIndex = i / 3;
-      if (vertexIndex < processedDirectivity.length) {
-        const directivityValue = processedDirectivity[vertexIndex];
-        let radiusScale: number;
-
-        if (scaleMode === 'logarithmic') {
-          // In dB scale: convert to linear for radius visualization
-          // This maintains the same pattern shape as linear mode
-          radiusScale = Math.pow(10, directivityValue / 10);
-        } else {
-          // In linear scale: use directivity value directly as radius
-          radiusScale = directivityValue;
-        }
-
-        positions[i] *= radiusScale;
-        positions[i + 1] *= radiusScale;
-        positions[i + 2] *= radiusScale;
-      } else {
-        console.warn(`[DirectivityRenderer] Vertex ${vertexIndex} out of range (max: ${processedDirectivity.length})`);
-      }
-    }
-
-    sphereGeometry.attributes.position.needsUpdate = true;
-    sphereGeometry.computeVertexNormals();
-
-    // Rotate geometry 90 degrees around X axis to align with antenna coordinate system
-    // (Three.js sphere has poles on Y axis, PEEC uses Z axis)
-    sphereGeometry.rotateX(Math.PI / 2);
-
+    // Radius = linear directivity (dB values are converted, so both scales give the same shape)
+    const radii = scaleMode === 'logarithmic'
+      ? processedDirectivity.map((dbi) => Math.pow(10, dbi / 10))
+      : processedDirectivity;
+    const sphereGeometry = directivitySphere(theta_angles.length, phi_angles.length, radii, 0.5 * sizeFactor);
+    sphereGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
     return sphereGeometry;
   }, [theta_angles, phi_angles, processedDirectivity, colors, sizeFactor, scaleMode]);
 
