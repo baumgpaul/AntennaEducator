@@ -302,7 +302,7 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
                         sx={{ height: 20, fontSize: '0.65rem', color: 'info.main' }}
                       />
                       <Chip
-                        label={sweepProgress ? `Solving point ${sweepProgress.current}/${sweepProgress.total}` : `Solving ${solverProgress}%`}
+                        label={sweepProgress ? `Solved ${sweepProgress.current}/${sweepProgress.total} points` : `Solving ${solverProgress}%`}
                         size="small"
                         sx={{ height: 20, fontSize: '0.65rem' }}
                       />

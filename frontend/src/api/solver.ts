@@ -11,6 +11,7 @@ import type {
 import type {
   MultiAntennaRequest,
   MultiAntennaSolutionResponse,
+  MultiAntennaSweepRequest,
 } from '@/types/api'
 
 // Export helper functions
@@ -62,7 +63,7 @@ type JobStatus<T> = {
  * and queues big ones, which are polled until they finish.
  */
 export const runJob = async <T>(
-  path: '/api/jobs/solve' | '/api/jobs/near-field' | '/api/jobs/far-field',
+  path: '/api/jobs/solve' | '/api/jobs/sweep' | '/api/jobs/near-field' | '/api/jobs/far-field',
   request: unknown,
   { pollMs = [1000, 2000, 3000, 5000], timeoutMs = JOB_TIMEOUT_MS } = {},
 ): Promise<T> => {
@@ -95,11 +96,26 @@ export const solveMultiAntenna = async (
   return handleApiResponse(response)
 }
 
+/**
+ * Solve the same antennas at several frequencies in one request: the
+ * /solve/multi response for each frequency, in request order.
+ */
+export const solveMultiAntennaSweep = async (
+  request: MultiAntennaSweepRequest,
+): Promise<MultiAntennaSolutionResponse[]> => {
+  type Sweep = { frequencies: number[]; results: MultiAntennaSolutionResponse[] }
+  const sweep = ASYNC_JOBS
+    ? await runJob<Sweep>('/api/jobs/sweep', request)
+    : handleApiResponse<Sweep>(await solverClient.post('/api/solve/multi/sweep', request))
+  return sweep.results
+}
+
 // Export all functions as a single object
 const solverApi = {
   checkHealth,
   solveSingle,
   solveMultiAntenna,
+  solveMultiAntennaSweep,
 }
 
 export default solverApi

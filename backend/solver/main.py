@@ -34,6 +34,8 @@ from .schemas import (
     FrequencySweepRequest,
     MultiAntennaRequest,
     MultiAntennaSolutionResponse,
+    MultiAntennaSweepRequest,
+    MultiAntennaSweepResponse,
     SingleFrequencyRequest,
     SweepResultResponse,
 )
@@ -462,6 +464,42 @@ def solve_multi_request(request: MultiAntennaRequest) -> MultiAntennaSolutionRes
         raise HTTPException(status_code=500, detail=f"Multi-antenna solver error: {str(e)}")
 
 
+@app.post(
+    f"{settings.api_prefix}/solve/multi/sweep",
+    response_model=MultiAntennaSweepResponse,
+    tags=["Solver"],
+    summary="Solve multiple antennas at several frequencies (one request per sweep batch)",
+)
+async def solve_multi_sweep_endpoint(
+    request: MultiAntennaSweepRequest,
+    user: UserIdentity = Depends(get_current_user),
+    _tokens: TokenCheckResult = Depends(require_simulation_tokens("solve/multi/sweep")),
+):
+    """A frequency sweep in one request: the /solve/multi result for each frequency."""
+    return solve_multi_sweep_request(request)
+
+
+def solve_multi_sweep_request(request: MultiAntennaSweepRequest) -> MultiAntennaSweepResponse:
+    """Solve a multi-antenna request at each frequency (sync endpoint and async jobs).
+
+    One request instead of one per frequency keeps a class of students within
+    the solver's Lambda concurrency. Each frequency is validated and solved
+    exactly like /solve/multi, so the results (and the stored sweep) match.
+    """
+    if len(request.frequencies) > settings.max_frequency_points:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Too many frequency points (max {settings.max_frequency_points})",
+        )
+    results = [
+        solve_multi_request(
+            MultiAntennaRequest(frequency=f, antennas=request.antennas, config=request.config)
+        )
+        for f in request.frequencies
+    ]
+    return MultiAntennaSweepResponse(frequencies=request.frequencies, results=results)
+
+
 # ── Asynchronous jobs (ASYNC_JOBS=lambda, see backend/solver/jobs.py) ─────────
 
 
@@ -504,6 +542,25 @@ async def submit_solve_job(
     tokens: TokenCheckResult = Depends(require_simulation_tokens("jobs/solve")),
 ):
     return await _run_inline_or_queue("solve", request, user, tokens)
+
+
+@app.post(
+    f"{settings.api_prefix}/jobs/sweep",
+    status_code=202,
+    tags=["Jobs"],
+    summary="Multi-antenna frequency sweep: inline if small, else queued",
+)
+async def submit_sweep_job(
+    request: MultiAntennaSweepRequest,
+    user: UserIdentity = Depends(get_current_user),
+    tokens: TokenCheckResult = Depends(require_simulation_tokens("jobs/sweep")),
+):
+    if len(request.frequencies) > settings.max_frequency_points:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Too many frequency points (max {settings.max_frequency_points})",
+        )
+    return await _run_inline_or_queue("sweep", request, user, tokens)
 
 
 @app.post(

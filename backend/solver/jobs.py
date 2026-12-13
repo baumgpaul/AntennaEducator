@@ -3,7 +3,7 @@
 CloudFront waits at most 60 s for the API, while the solver Lambda may run
 15 minutes. With async jobs the browser submits, then polls:
 
-    POST /api/jobs/{solve,near-field,far-field}
+    POST /api/jobs/{solve,sweep,near-field,far-field}
         small (estimate <= INLINE_MAX_SECONDS) -> 200 {status: done, result}
         otherwise -> 202 {job_id}            request stored in S3, job id queued
     (SQS -> solver Lambda: run_job)           result stored in S3
@@ -78,6 +78,23 @@ def _solve_kind() -> JobKind:
     )
 
 
+def _sweep_kind() -> JobKind:
+    from backend.solver.main import solve_multi_sweep_request
+    from backend.solver.schemas import MultiAntennaRequest, MultiAntennaSweepRequest
+
+    solve_estimate = _solve_kind().estimate_seconds
+
+    def estimate(r: MultiAntennaSweepRequest) -> float:
+        one = MultiAntennaRequest(frequency=r.frequencies[0], antennas=r.antennas, config=r.config)
+        return len(r.frequencies) * solve_estimate(one)
+
+    return JobKind(
+        parse=lambda payload: MultiAntennaSweepRequest(**payload),
+        estimate_seconds=estimate,
+        run=lambda r: json.loads(solve_multi_sweep_request(r).model_dump_json()),
+    )
+
+
 def _near_field_kind() -> JobKind:
     from backend.postprocessor.compute import estimate_near_field, field_edges, near_field_result
     from backend.postprocessor.models import FieldRequest
@@ -102,7 +119,12 @@ def _far_field_kind() -> JobKind:
     )
 
 
-_KINDS = {"solve": _solve_kind, "near_field": _near_field_kind, "far_field": _far_field_kind}
+_KINDS = {
+    "solve": _solve_kind,
+    "sweep": _sweep_kind,
+    "near_field": _near_field_kind,
+    "far_field": _far_field_kind,
+}
 
 
 def job_kind(name: str) -> JobKind:

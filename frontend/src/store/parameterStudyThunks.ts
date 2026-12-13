@@ -5,9 +5,10 @@
  *   1. Overrides sweep-variable values in the variable context
  *   2. Re-evaluates element geometry expressions
  *   3. Re-meshes elements whose geometry changed (skips if only `freq` changed)
- *   4. Builds a MultiAntennaRequest at the current frequency
- *   5. Calls the solver
- *   6. Collects the result
+ *   4. Queues the point for the solver at its frequency
+ *   5. Solves queued points in batches: consecutive points with the same
+ *      geometry share one /solve/multi/sweep request (see sweepBatches.ts)
+ *   6. Collects the results in point order
  *
  * The engine lives outside the solver slice so it can be tested and
  * composed independently.
@@ -22,9 +23,8 @@ import type {
   MeshSnapshot,
 } from '@/types/parameterStudy';
 import { buildSweepGrid, geometryChanged } from '@/types/parameterStudy';
-import type { MultiAntennaRequest } from '@/types/api';
-import { solveMultiAntenna } from '@/api/solver';
 import { notifySolverWarnings } from './solverWarnings';
+import { BatchedSweep, type SweepGeometry } from './sweepBatches';
 import { convertElementToAntennaInput } from '@/utils/multiAntennaBuilder';
 import { remeshElementExpressions } from '@/store/designSlice';
 import { evaluateExpression } from '@/utils/expressionEvaluator';
@@ -161,17 +161,24 @@ export const runParameterStudy = createAsyncThunk<
         return rejectWithValue('No grid points generated');
       }
 
-      const results: ParameterPointResult[] = [];
+      const total = gridPoints.length;
       const shownWarnings = new Set<string>();
       // Resolved geometry per element at the previous point (B30)
       const lastResolved = new Map<string, Record<string, number>>();
 
+      // 2. Progress: points solved so far, updated after each batch
+      dispatch(setProgress(0));
+      dispatch(setSweepProgress({ current: 0, total }));
+      const sweep = new BatchedSweep(total, (done) => {
+        dispatch(setProgress(Math.round((done / total) * 100)));
+        dispatch(setSweepProgress({ current: done, total }));
+      });
+      const meshSnapshotsByPoint: MeshSnapshot[][] = [];
+      let geometry: SweepGeometry | null = null;
+
       for (let i = 0; i < gridPoints.length; i++) {
         const point = gridPoints[i];
-
-        // 2. Progress
-        dispatch(setProgress(Math.round((i / gridPoints.length) * 100)));
-        dispatch(setSweepProgress({ current: i + 1, total: gridPoints.length }));
+        if (sweep.failure !== undefined) throw sweep.failure;
 
         // 3. Build overridden variable context
         const state = getState();
@@ -197,7 +204,7 @@ export const runParameterStudy = createAsyncThunk<
           await new Promise((r) => setTimeout(r, 0));
         }
 
-        // 5. Build solver request
+        // 5. Build the solver input (kept while the geometry stays the same)
         const freshState = getState();
         const elements = freshState.design.elements;
         const visibleElements = elements.filter(
@@ -238,23 +245,26 @@ export const runParameterStudy = createAsyncThunk<
           );
         }
 
-        const request: MultiAntennaRequest = {
-          frequency,
-          antennas: antennaInputs,
-        };
+        if (remeshed || geometry === null) {
+          const { config } = withGroundPlane({ frequency, antennas: antennaInputs }, freshState);
+          geometry = { antennas: antennaInputs, config };
+        }
 
-        // 6. Solve
-        const solverResponse = await solveMultiAntenna(withGroundPlane(request, getState() as RootState));
+        // 6. Queue the point; batches are solved while the loop goes on
+        meshSnapshotsByPoint.push(meshSnapshots);
+        sweep.push(geometry, i, frequency);
+      }
+
+      const responses = await sweep.results();
+      const results: ParameterPointResult[] = responses.map((solverResponse, i) => {
         notifySolverWarnings(dispatch, solverResponse, shownWarnings);
-
-        results.push({
-          point,
+        return {
+          point: gridPoints[i],
           solverResponse,
           converged: solverResponse.converged,
-          meshSnapshots,
-        });
-
-      }
+          meshSnapshots: meshSnapshotsByPoint[i],
+        };
+      });
 
       // Restore all expression-linked elements to the nominal variable context.
       const nominalCtx = await restoreNominalGeometry();
