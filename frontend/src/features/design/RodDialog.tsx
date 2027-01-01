@@ -291,7 +291,12 @@ export const RodDialog: React.FC<RodDialogProps> = ({ open, onClose, onGenerate,
                     label="Wire Radius"
                     fullWidth
                     unit="m"
-                    validate={(v) => (v > 0 ? null : 'Radius must be positive')}
+                    validate={(v) => {
+                      if (!(v > 0)) return 'Radius must be positive';
+                      return rodLength > 0 && 2 * v >= rodLength
+                        ? 'The wire must be thinner than the rod is long'
+                        : null;
+                    }}
                     disabled={generating}
                   />
                 )}

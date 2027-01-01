@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { PortQuantityTable } from '../PortQuantityTable';
 import type { TableColumn } from '@/types/plotDefinitions';
 import type { FrequencySweepResult } from '@/types/api';
+import { singlePointSweep } from '@/utils/studySweep';
 
 const COLUMNS: TableColumn[] = [
   { key: 'frequency', label: 'Frequency', unit: 'MHz' },
@@ -92,6 +93,22 @@ describe('PortQuantityTable', () => {
     expect(screen.getByText('50')).toBeTruthy();
     // Im(Z)
     expect(screen.getByText('-20')).toBeTruthy();
+  });
+
+  it('shows a single solve and writes plain numbers', () => {
+    render(
+      <PortQuantityTable
+        columns={COLUMNS}
+        frequencySweep={singlePointSweep({
+          frequency: 100e6,
+          antenna_solutions: [{ input_impedance: { real: 1, imag: -200 } }],
+        } as never)}
+        parameterStudy={null}
+      />,
+    );
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toContain('0.99765'); // |Γ|, was "997.647m"
+    expect(cells.some((c) => /\d[a-zA-Zμ]$/.test(c ?? ''))).toBe(false);
   });
 
   it('renders empty state when no data', () => {

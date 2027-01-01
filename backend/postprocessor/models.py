@@ -107,6 +107,14 @@ class PortDefinition(BaseModel):
     z0: float = Field(50.0, description="Reference impedance [Ω]", gt=0)
 
 
+class SourceCurrent(BaseModel):
+    """Current that one source drives into the antenna."""
+
+    node_in: int = Field(..., description="Node where the current enters the antenna (0 = ground)")
+    node_out: int = Field(0, description="Node where it returns to the source (0 = ground)")
+    current: Union[complex, str, Dict[str, float]] = Field(..., description="Current [A]")
+
+
 class PortQuantitiesRequest(BaseModel):
     """Request for port quantity computation."""
 
@@ -123,6 +131,9 @@ class PortQuantitiesRequest(BaseModel):
     )
     voltage_source_currents: List[Union[complex, str, Dict[str, float]]] = Field(
         default_factory=list, description="Voltage source currents [A]"
+    )
+    source_currents: List[SourceCurrent] = Field(
+        default_factory=list, description="Currents of the sources, for ports at a feed"
     )
     edges: List[List[int]] = Field(..., description="Mesh edges [[start, end], ...] (1-based)")
     ports: List[PortDefinition] = Field(..., min_length=1, description="Port definitions")

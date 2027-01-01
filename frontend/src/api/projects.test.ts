@@ -84,7 +84,7 @@ describe('Projects API Client', () => {
 
       const result = await getProject(1);
 
-      expect(hoisted.mockClient.get).toHaveBeenCalledWith('/api/projects/1');
+      expect(hoisted.mockClient.get).toHaveBeenCalledWith('/api/projects/1', { params: { packed: true } });
       expect(result).toEqual(mockProject);
       expect(result.name).toBe('Dipole');
     });
@@ -102,7 +102,7 @@ describe('Projects API Client', () => {
 
       const result = await getProject('1');
 
-      expect(hoisted.mockClient.get).toHaveBeenCalledWith('/api/projects/1');
+      expect(hoisted.mockClient.get).toHaveBeenCalledWith('/api/projects/1', { params: { packed: true } });
       expect(result.id).toBe('1');
     });
 
@@ -150,6 +150,26 @@ describe('Projects API Client', () => {
     });
   });
 
+  describe('large results', () => {
+    const results = { values: Array.from({ length: 80_000 }, (_, i) => i / 7) };
+
+    it('are sent compressed and kept in the returned project', async () => {
+      hoisted.mockClient.put.mockResolvedValue({ data: { id: 1, name: 'P', simulation_results: null } });
+      const saved = await updateProject(1, { name: 'P', simulation_results: results });
+
+      const body = hoisted.mockClient.put.mock.calls[0][1];
+      expect(Object.keys(body).sort()).toEqual(['name', 'simulation_results_packed']);
+      expect(saved.simulation_results).toBe(results);
+
+      hoisted.mockClient.get.mockResolvedValue({
+        data: { id: 1, name: 'P', simulation_results: null, simulation_results_packed: body.simulation_results_packed },
+      });
+      const loaded = await getProject(1);
+      expect(loaded.simulation_results).toEqual(results);
+      expect(loaded).not.toHaveProperty('simulation_results_packed');
+    });
+  });
+
   describe('updateProject', () => {
     it('should update a project', async () => {
       const updateData = { name: 'Updated Name' };
@@ -165,7 +185,7 @@ describe('Projects API Client', () => {
 
       const result = await updateProject(1, updateData);
 
-      expect(hoisted.mockClient.put).toHaveBeenCalledWith('/api/projects/1', updateData);
+      expect(hoisted.mockClient.put).toHaveBeenCalledWith('/api/projects/1', updateData, { params: { packed: true } });
       expect(result).toEqual(updatedProject);
       expect(result.name).toBe('Updated Name');
     });

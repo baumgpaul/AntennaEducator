@@ -257,7 +257,7 @@ export const runParameterStudy = createAsyncThunk<
 
       const responses = await sweep.results();
       const results: ParameterPointResult[] = responses.map((solverResponse, i) => {
-        notifySolverWarnings(dispatch, solverResponse, shownWarnings);
+        notifySolverWarnings(dispatch, solverResponse, shownWarnings, getState().design.elements);
         return {
           point: gridPoints[i],
           solverResponse,

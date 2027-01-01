@@ -86,6 +86,7 @@ describe('Submissions API Client', () => {
       const result = await getSubmissionDetail('c-1', 'sub-1');
       expect(hoisted.mockClient.get).toHaveBeenCalledWith(
         '/api/courses/c-1/submissions/sub-1',
+        { params: { packed: true } },
       );
       expect(result.frozen_design_state).toBeDefined();
     });

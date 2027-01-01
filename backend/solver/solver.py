@@ -97,6 +97,33 @@ def ground_feed_warnings(antennas) -> List[str]:
     return warnings
 
 
+COARSE_MESH_WARNING = (
+    "{antenna}: the wire segments are longer than a tenth of the wavelength at this "
+    "frequency (in a sweep: at its upper end), so the result may be inaccurate. "
+    "Use more segments or a lower frequency."
+)
+
+
+def coarse_mesh_warnings(antennas, frequency: float) -> List[str]:
+    """Antennas with a segment longer than lambda/10 (same rule as the app's Validate).
+
+    The text carries no numbers, so a sweep shows it once and not per frequency.
+    """
+    max_length = C_0 / frequency / 10
+    warnings = []
+    for antenna in antennas:
+        nodes = np.asarray(antenna.nodes, dtype=float).reshape(-1, 3)
+        # Edges to node 0 (ground) or to appended nodes (< 0) have no length
+        edges = [e for e in antenna.edges if e[0] > 0 and e[1] > 0]
+        if not edges:
+            continue
+        ends = np.asarray(edges, dtype=int) - 1
+        lengths = np.linalg.norm(nodes[ends[:, 1]] - nodes[ends[:, 0]], axis=1)
+        if lengths.max() > max_length * (1 + 1e-6):
+            warnings.append(COARSE_MESH_WARNING.format(antenna=antenna.antenna_id))
+    return warnings
+
+
 def _balanced_voltage_partner(voltage_sources) -> Optional[int]:
     """Index of the source that forms a balanced feed with ``voltage_sources[0]``.
 
@@ -1381,5 +1408,6 @@ def solve_multi_antenna(
         "power_dissipated": _finite_or_none(getattr(solution, "total_power_dissipated", None)),
         "radiation_efficiency": _finite_or_none(getattr(solution, "radiation_efficiency", None)),
         # With a ground plane, feeding against node 0 is the normal monopole feed
-        "warnings": [] if config.ground_plane else ground_feed_warnings(antennas),
+        "warnings": ([] if config.ground_plane else ground_feed_warnings(antennas))
+        + coarse_mesh_warnings(antennas, frequency),
     }

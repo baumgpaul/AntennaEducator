@@ -84,6 +84,7 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
   const resultsStale = useSelector(selectResultsStale);
   const isSolved = useSelector(selectIsSolved);
   const portQuantitiesRequested = useSelector(selectPortQuantitiesRequested);
+  const portQuantitiesComputed = useSelector((state: RootState) => !!state.solver.portResults) && !resultsStale;
   const parameterStudy = useSelector(selectParameterStudy);
   const frequencySweep = useSelector(selectFrequencySweep);
   const sweepPoints = sweepPointCount(parameterStudy, frequencySweep);
@@ -291,22 +292,15 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
                   ? resultsStale
                   : resultsStale || (!isSolved && hasResults);
 
-                // Solving: show 'Unsolved' label with loading animation
+                // Solving: progress only
                 if (isSolving) {
                   return (
-                    <>
-                      <Chip
-                        icon={<CircularProgress size={12} variant={solverProgress > 0 ? 'determinate' : 'indeterminate'} value={solverProgress} />}
-                        label="Unsolved"
-                        size="small"
-                        sx={{ height: 20, fontSize: '0.65rem', color: 'info.main' }}
-                      />
-                      <Chip
-                        label={sweepProgress ? `Solved ${sweepProgress.current}/${sweepProgress.total} points` : `Solving ${solverProgress}%`}
-                        size="small"
-                        sx={{ height: 20, fontSize: '0.65rem' }}
-                      />
-                    </>
+                    <Chip
+                      icon={<CircularProgress size={12} variant={solverProgress > 0 ? 'determinate' : 'indeterminate'} value={solverProgress} />}
+                      label={sweepProgress ? `Solved ${sweepProgress.current}/${sweepProgress.total} points` : `Solving ${solverProgress}%`}
+                      size="small"
+                      sx={{ height: 20, fontSize: '0.65rem', color: 'info.main' }}
+                    />
                   );
                 }
 
@@ -529,6 +523,7 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
           onDirectivityDelete={handleDirectivityDelete}
           onDirectivitySelect={handleDirectivitySelect}
           portQuantitiesRequested={portQuantitiesRequested}
+          portQuantitiesComputed={portQuantitiesComputed}
           isSolved={isSolved}
         />
       </WorkspacePanel>

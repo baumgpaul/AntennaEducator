@@ -255,6 +255,7 @@ export interface PortQuantitiesRequestInput {
   branch_currents: Array<{ real: number; imag: number }>
   appended_voltages?: Array<{ real: number; imag: number }>
   voltage_source_currents?: Array<{ real: number; imag: number }>
+  source_currents?: Array<{ node_in: number; node_out: number; current: { real: number; imag: number } }>
   edges: number[][]
   ports: PortDefinitionInput[]
 }

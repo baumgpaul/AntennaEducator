@@ -108,6 +108,7 @@ interface TreeViewPanelProps {
   fieldResults?: Record<string, { computed: boolean; num_points: number }> | null; // Field computation status
   directivityRequested?: boolean;
   portQuantitiesRequested?: boolean;
+  portQuantitiesComputed?: boolean;
   onDirectivitySelect?: () => void;
   onDirectivityDelete?: () => void;
   isSolved?: boolean; // Track if design is solved (for outdated warnings)
@@ -171,6 +172,7 @@ function TreeViewPanel({
   fieldResults,
   directivityRequested = false,
   portQuantitiesRequested = false,
+  portQuantitiesComputed = false,
   onDirectivitySelect,
   onDirectivityDelete,
   isSolved = true,
@@ -756,11 +758,11 @@ function TreeViewPanel({
                 <ListItem disablePadding data-testid="port-quantities-item">
                   <ListItemButton disabled sx={{ pl: 3, opacity: 0.9 }}>
                     <ListItemIcon sx={{ minWidth: 36 }}>
-                      <CheckCircle fontSize="small" color="primary" />
+                      <CheckCircle fontSize="small" color={portQuantitiesComputed ? 'success' : 'primary'} />
                     </ListItemIcon>
                     <ListItemText
                       primary="Port Quantities"
-                      secondary="Will compute with postprocessing"
+                      secondary={portQuantitiesComputed ? '✓ Computed' : 'Will compute with postprocessing'}
                       slotProps={{
                         secondary: { variant: 'caption' }
                       }}

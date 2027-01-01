@@ -5,7 +5,7 @@
 
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from './store';
-import type { SolverRequest, SolverResult } from '@/types/models';
+import type { AntennaElement, SolverRequest, SolverResult } from '@/types/models';
 import type { AntennaSolution, MultiAntennaRequest, MultiAntennaSolutionResponse, FrequencySweepParams, FrequencySweepResult } from '@/types/api';
 import type { ParameterStudyConfig, ParameterStudyResult, MeshSnapshot } from '@/types/parameterStudy';
 import { runParameterStudy } from '@/store/parameterStudyThunks';
@@ -19,6 +19,7 @@ import { convertElementToAntennaInput } from '@/utils/multiAntennaBuilder';
 import { getCurrentUserAsync } from '@/store/authSlice';
 import { parseComplex, parseComplexArray } from '@/utils/complexNumber';
 import { errorMessage } from '@/utils/errors';
+import { frequencySweepFromStudy } from '@/utils/studySweep';
 
 // ============================================================================
 // Helper Functions
@@ -339,7 +340,7 @@ export const runMultiAntennaSimulation = createAsyncThunk<
 >('solver/runMultiAntennaSimulation', async (request, { dispatch, getState, rejectWithValue }) => {
   try {
     const result = await solveMultiAntenna(withGroundPlane(request, getState()));
-    notifySolverWarnings(dispatch, result);
+    notifySolverWarnings(dispatch, result, undefined, getState().design?.elements);
     return result;
   } catch (error) {
     return rejectWithValue(errorMessage(error, 'Multi-antenna simulation failed'));
@@ -393,7 +394,7 @@ export const runFrequencySweep = createAsyncThunk<
 
     const shownWarnings = new Set<string>();
     const currentDistributions = results.map((result, i) => {
-      notifySolverWarnings(dispatch, result, shownWarnings);
+      notifySolverWarnings(dispatch, result, shownWarnings, getState().design?.elements);
       // Current magnitudes per antenna
       const currents: number[][] = result.antenna_solutions.map((solution) =>
         parseComplexArray(solution.branch_currents).map((current) => {
@@ -1389,6 +1390,32 @@ import { computePortQuantities } from '@/api/postprocessor';
 import type { PortQuantitiesRequestInput, PortQuantitiesResponseOutput } from '@/api/postprocessor';
 
 /**
+ * Current each source drives into the antenna, for ports at a feed. Voltage
+ * sources in the order of convertElementToAntennaInput.
+ */
+function portSourceCurrents(
+  element: AntennaElement,
+  solution: AntennaSolution,
+): NonNullable<PortQuantitiesRequestInput['source_currents']> {
+  const currents = parseComplexArray(solution.voltage_source_currents || []);
+  const sources = element.sources ?? [];
+  return [
+    ...sources
+      .filter((s) => s.type === 'voltage' && !(s.node_start === 0 && s.node_end === 0))
+      .flatMap((s, i) =>
+        currents[i] ? [{ node_in: s.node_end ?? 0, node_out: s.node_start ?? 0, current: currents[i] }] : [],
+      ),
+    ...sources
+      .filter((s) => s.type === 'current' && !!s.node_start)
+      .map((s) => ({
+        node_in: s.node_start ?? 0,
+        node_out: s.node_end ?? 0,
+        current: parseComplex(s.amplitude),
+      })),
+  ];
+}
+
+/**
  * Request port quantities for antennas that have ports defined.
  * Uses solver results + port definitions from AntennaElement.ports.
  */
@@ -1435,6 +1462,7 @@ export const requestPortQuantities = createAsyncThunk<
         branch_currents: parseComplexArray(solution.branch_currents),
         appended_voltages: parseComplexArray(solution.appended_voltages || []),
         voltage_source_currents: parseComplexArray(solution.voltage_source_currents || []),
+        source_currents: portSourceCurrents(element, solution),
         edges: element.mesh?.edges || [],
         ports: element.ports!.map((p) => ({
           port_id: p.id,
@@ -1468,6 +1496,11 @@ export const requestPortQuantities = createAsyncThunk<
  */
 export const RESULTS_STALE_ACTIONS: ReadonlySet<string> = new Set([
   'design/addElement',
+  'design/generateDipole/fulfilled',
+  'design/generateLoop/fulfilled',
+  'design/generateRod/fulfilled',
+  'design/generateCustom/fulfilled',
+  'design/setGroundPlane',
   'design/updateElement',
   'design/removeElement',
   'design/duplicateElement',
@@ -1609,7 +1642,11 @@ const solverSlice = createSlice({
       // Don't restore currentRequest - this is transient
       // Don't restore sweepInProgress - this is runtime state
       // Don't restore postprocessingStatus/postprocessingProgress - these are runtime state
-      // Don't restore resultsStale - we assume restored results are valid
+
+      // A large sweep is saved without its repetition in frequencySweep (packedResults.ts)
+      if (!state.frequencySweep) state.frequencySweep = frequencySweepFromStudy(state.parameterStudy);
+      // The design may have been changed after the last solve
+      state.resultsStale = savedState.resultsStale ?? false;
     },
 
     setDirectivityRequested: (state, action: PayloadAction<boolean>) => {
@@ -1999,31 +2036,8 @@ const solverSlice = createSlice({
 
       // Build frequencySweep from parameter study results so the postprocessing
       // and FrequencySelector infrastructure can iterate over all frequencies.
-      const studyResults = action.payload.results;
-      if (studyResults.length > 0) {
-        // Extract unique frequencies in order of appearance
-        const seenFreqs = new Set<number>();
-        const frequencies: number[] = [];
-        const sweepResultsByFreq: Record<number, MultiAntennaSolutionResponse> = {};
-
-        for (const r of studyResults) {
-          const resp = r.solverResponse as MultiAntennaSolutionResponse;
-          const f = resp.frequency;
-          if (!seenFreqs.has(f)) {
-            seenFreqs.add(f);
-            frequencies.push(f);
-            sweepResultsByFreq[f] = resp;
-          }
-        }
-
-        state.frequencySweep = {
-          frequencies,
-          results: frequencies.map((f) => sweepResultsByFreq[f]),
-          completedCount: frequencies.length,
-          totalCount: frequencies.length,
-          isComplete: true,
-          currentDistributions: [],
-        };
+      if (action.payload.results.length > 0) {
+        state.frequencySweep = frequencySweepFromStudy(action.payload);
 
         // Set the nominal frequency (last solve) as the selected frequency
         if (state.multiAntennaResults) {

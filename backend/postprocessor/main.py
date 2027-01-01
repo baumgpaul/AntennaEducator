@@ -3,6 +3,7 @@
 # noqa: trigger CI build
 import os
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 import numpy as np
@@ -223,8 +224,14 @@ def _compute_port_quantities(
     edges: list[list[int]],
     branch_currents: list[complex],
     appended_voltages: list[complex],
+    source_currents: Sequence[tuple[int, int, complex]] = (),
 ) -> dict:
-    """Compute port quantities for a single port definition."""
+    """Compute port quantities for a single port definition.
+
+    ``source_currents``: (node the current enters, node it leaves, current) per
+    source. They give the exact current of a fed port; the edge currents alone
+    miss the displacement current of the feed node itself.
+    """
 
     # Get port voltage: V = V(node_start) - V(node_end)
     # Node indices are 1-based; voltages array is 0-indexed
@@ -248,11 +255,18 @@ def _compute_port_quantities(
 
     v_port = v_start - v_end
 
-    # Get port current: find edge connecting node_start to node_end
-    # and use the corresponding branch current
+    # Port current: what the sources at node_start drive into it
     i_port = 0j
+    for node_in, node_out, current in source_currents:
+        if node_in == node_start:
+            i_port += current
+        if node_out == node_start:
+            i_port -= current
+    at_source = any(node_start in (s[0], s[1]) for s in source_currents)
+
+    # Without a source: the current of the edge between the port's nodes
     for edge_idx, edge in enumerate(edges):
-        if edge_idx >= len(branch_currents):
+        if at_source or edge_idx >= len(branch_currents):
             break
         if edge[0] == node_start and edge[1] == node_end:
             i_port = branch_currents[edge_idx]
@@ -261,15 +275,16 @@ def _compute_port_quantities(
             i_port = -branch_currents[edge_idx]
             break
 
-    # If no direct edge found, use V/I from node perspective
-    # Sum currents into node_start from all connected edges
-    if i_port == 0j and v_port != 0j:
+    # No direct edge (a feed gap): the current the source drives into node_start
+    # is what leaves that node through its edges (an edge current is positive
+    # from edge[0] to edge[1])
+    if not at_source and i_port == 0j and v_port != 0j:
         for edge_idx, edge in enumerate(edges):
             if edge_idx >= len(branch_currents):
                 break
-            if edge[1] == node_start:
+            if edge[0] == node_start:
                 i_port += branch_currents[edge_idx]
-            elif edge[0] == node_start:
+            elif edge[1] == node_start:
                 i_port -= branch_currents[edge_idx]
 
     # Compute impedance
@@ -324,6 +339,11 @@ async def compute_port_quantities(
         branch_currents = _parse_complex_list(request.branch_currents)
         appended_voltages = _parse_complex_list(request.appended_voltages)
 
+        source_currents = [
+            (s.node_in, s.node_out, _parse_complex_list([s.current])[0])
+            for s in request.source_currents
+        ]
+
         port_results = []
         for port in request.ports:
             result = _compute_port_quantities(
@@ -335,6 +355,7 @@ async def compute_port_quantities(
                 edges=request.edges,
                 branch_currents=branch_currents,
                 appended_voltages=appended_voltages,
+                source_currents=source_currents,
             )
             port_results.append(PortResult(**result))
 

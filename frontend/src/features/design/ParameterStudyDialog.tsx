@@ -36,7 +36,6 @@ import type {
   SweepVariable,
   SweepSpacing,
 } from '@/types/parameterStudy';
-import { buildSweepGrid } from '@/types/parameterStudy';
 import { elementsAffectedBy } from '@/store/parameterStudyThunks';
 
 const FREQUENCY_VARIABLES = new Set(['freq', 'frequency']);
@@ -63,7 +62,7 @@ interface SweepVarState {
   variableName: string;
   min: string;
   max: string;
-  numPoints: number;
+  numPoints: string;
   spacing: SweepSpacing;
 }
 
@@ -71,9 +70,33 @@ const DEFAULT_VAR_STATE: SweepVarState = {
   variableName: '',
   min: '',
   max: '',
-  numPoints: 11,
+  numPoints: '11',
   spacing: 'linear',
 };
+
+const MAX_SWEEP_POINTS = 5000;
+/** From here on a sweep takes noticeably long and its results get large. */
+const LARGE_SWEEP_POINTS = 500;
+
+/** Suggested range: ±50 % around the variable's current value. */
+function suggestedRange(current: number | undefined): Pick<SweepVarState, 'min' | 'max'> {
+  if (current === undefined || !Number.isFinite(current) || current === 0) return { min: '', max: '' };
+  const [low, high] = [current * 0.5, current * 1.5].sort((a, b) => a - b);
+  return { min: String(Number(low.toPrecision(6))), max: String(Number(high.toPrecision(6))) };
+}
+
+/** What is wrong with one variable's sweep settings, or null. */
+function sweepVarError(v: SweepVarState): string | null {
+  const min = v.min.trim() === '' ? NaN : Number(v.min);
+  const max = v.max.trim() === '' ? NaN : Number(v.max);
+  const points = Number(v.numPoints);
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 'Enter a minimum and a maximum.';
+  if (min >= max) return 'The minimum must be smaller than the maximum.';
+  if (FREQUENCY_VARIABLES.has(v.variableName) && min <= 0) return 'The frequency must be above 0.';
+  if (v.spacing === 'logarithmic' && min <= 0) return 'Logarithmic spacing needs a minimum above 0.';
+  if (!Number.isInteger(points) || points < 2) return 'Points must be a whole number of at least 2.';
+  return null;
+}
 
 // ============================================================================
 // Component
@@ -103,11 +126,17 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
         variableName: sv.variableName,
         min: String(sv.min),
         max: String(sv.max),
-        numPoints: sv.numPoints,
+        numPoints: String(sv.numPoints),
         spacing: sv.spacing,
       }));
     }
-    return [{ ...DEFAULT_VAR_STATE, variableName: defaultFrequencyVariable }];
+    return [
+      {
+        ...DEFAULT_VAR_STATE,
+        variableName: defaultFrequencyVariable,
+        ...suggestedRange(numericContext[defaultFrequencyVariable]),
+      },
+    ];
   };
 
   // Per-variable sweep configuration (1 or 2)
@@ -138,7 +167,11 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
       );
       setSweepVars((prev) => [
         ...prev,
-        { ...DEFAULT_VAR_STATE, variableName: available[0]?.name || '' },
+        {
+          ...DEFAULT_VAR_STATE,
+          variableName: available[0]?.name || '',
+          ...suggestedRange(numericContext[available[0]?.name ?? '']),
+        },
       ]);
     }
   };
@@ -147,35 +180,27 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
     setSweepVars((prev) => prev.slice(0, 1));
   };
 
-  // Parse numeric value, returning the current evaluated value as fallback
-  const parseVal = (s: string, fallback: number): number => {
-    const n = parseFloat(s);
-    return isNaN(n) ? fallback : n;
-  };
-
-  // Build config
-  const config: ParameterStudyConfig | null = useMemo(() => {
-    const svs: SweepVariable[] = sweepVars
-      .filter((v) => v.variableName !== '')
-      .map((v) => {
-        const currentVal = numericContext[v.variableName] ?? 0;
-        return {
-          variableName: v.variableName,
-          min: parseVal(v.min, currentVal * 0.5),
-          max: parseVal(v.max, currentVal * 1.5),
-          numPoints: Math.max(2, v.numPoints),
-          spacing: v.spacing,
-        };
-      });
-    if (svs.length === 0) return null;
-    // Validate min < max
-    for (const sv of svs) {
-      if (sv.min >= sv.max) return null;
+  const { config, totalPoints, problem } = useMemo(() => {
+    const chosen = sweepVars.filter((v) => v.variableName !== '');
+    const invalid = (text: string | null) => ({ config: null, totalPoints: 0, problem: text });
+    if (chosen.length === 0) return invalid(null);
+    for (const v of chosen) {
+      const error = sweepVarError(v);
+      if (error) return invalid(chosen.length > 1 ? `${v.variableName}: ${error}` : error);
     }
-    return { sweepVariables: svs };
-  }, [sweepVars, numericContext]);
-
-  const totalPoints = config ? buildSweepGrid(config).length : 0;
+    const sweepVariables: SweepVariable[] = chosen.map((v) => ({
+      variableName: v.variableName,
+      min: Number(v.min),
+      max: Number(v.max),
+      numPoints: Number(v.numPoints),
+      spacing: v.spacing,
+    }));
+    const total = sweepVariables.reduce((n, v) => n * v.numPoints, 1);
+    if (total > MAX_SWEEP_POINTS) {
+      return invalid(`${total} points are too many: at most ${MAX_SWEEP_POINTS} per sweep.`);
+    }
+    return { config: { sweepVariables }, totalPoints: total, problem: null };
+  }, [sweepVars]);
 
   const scaledByFrequency = useMemo(() => {
     const swept = sweepVars.map((v) => v.variableName).filter((n) => FREQUENCY_VARIABLES.has(n));
@@ -213,7 +238,10 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
               label={`Variable ${index + 1}`}
               value={sv.variableName}
               onChange={(e) =>
-                updateSweepVar(index, { variableName: e.target.value })
+                updateSweepVar(index, {
+                  variableName: e.target.value,
+                  ...suggestedRange(numericContext[e.target.value]),
+                })
               }
             >
               {availableVars.map((v) => (
@@ -266,12 +294,12 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
             value={sv.numPoints}
             onChange={(e) =>
               updateSweepVar(index, {
-                numPoints: parseInt(e.target.value) || 2,
+                numPoints: e.target.value,
               })
             }
             sx={{ width: 80 }}
             slotProps={{
-              htmlInput: { min: 2, max: 200 }
+              htmlInput: { min: 2, max: MAX_SWEEP_POINTS }
             }}
           />
         </Box>
@@ -351,11 +379,16 @@ export const ParameterStudyDialog: React.FC<ParameterStudyDialogProps> = ({
           <Divider />
 
           {/* Grid Summary */}
-          <Alert severity="info" sx={{ py: 0.5 }}>
+          <Alert
+            severity={problem ? 'error' : totalPoints >= LARGE_SWEEP_POINTS ? 'warning' : 'info'}
+            sx={{ py: 0.5 }}
+          >
             <Typography variant="body2">
               {totalPoints > 0
-                ? `${totalPoints} simulation point${totalPoints !== 1 ? 's' : ''} in the sweep grid`
-                : 'Configure variables to see grid size'}
+                ? `${totalPoints} simulation points in the sweep grid`
+                : problem ?? 'Choose a variable to sweep.'}
+              {!problem && totalPoints >= LARGE_SWEEP_POINTS &&
+                '. This is a large sweep: it can take minutes, and with many segments the results may be too large to save.'}
             </Typography>
           </Alert>
         </Box>

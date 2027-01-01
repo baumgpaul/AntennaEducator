@@ -16,6 +16,7 @@ from backend.common.repositories.base import ProjectRepository
 from backend.common.repositories.enrollment_repository import EnrollmentRepository
 from backend.common.repositories.factory import get_project_repository
 from backend.common.repositories.submission_repository import SubmissionRepository
+from backend.projects.packed_results import pack_results
 from backend.projects.schemas import (
     SubmissionCreate,
     SubmissionDetailResponse,
@@ -222,6 +223,7 @@ async def list_course_submissions(
 async def get_submission_detail(
     course_id: str,
     submission_id: str,
+    packed: bool = False,
     user: UserIdentity = Depends(get_current_user),
 ):
     """Get full submission detail including frozen snapshot.
@@ -246,6 +248,13 @@ async def get_submission_detail(
 
     if submission.get("snapshot_key"):
         submission.update(await _load_snapshot(submission_id))
+
+    if packed:
+        # Long sweeps exceed the 6 MB response limit as plain JSON
+        packed_results = pack_results(submission.get("frozen_simulation_results"))
+        if packed_results:
+            submission["frozen_simulation_results"] = None
+            submission["frozen_simulation_results_packed"] = packed_results
 
     return SubmissionDetailResponse(**submission)
 

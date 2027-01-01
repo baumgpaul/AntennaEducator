@@ -4,6 +4,7 @@
  */
 
 import { projectsClient } from './client';
+import { unpackResults } from '@/utils/packedResults';
 
 // ============================================================================
 // Types
@@ -76,10 +77,13 @@ export async function getSubmissionDetail(
   courseId: string,
   submissionId: string,
 ): Promise<SubmissionDetail> {
-  const resp = await projectsClient.get<SubmissionDetail>(
-    `/api/courses/${courseId}/submissions/${submissionId}`,
-  );
-  return resp.data;
+  const resp = await projectsClient.get<
+    SubmissionDetail & { frozen_simulation_results_packed?: string | null }
+  >(`/api/courses/${courseId}/submissions/${submissionId}`, { params: { packed: true } });
+  const { frozen_simulation_results_packed: packed, ...submission } = resp.data;
+  return packed
+    ? { ...submission, frozen_simulation_results: await unpackResults(packed) }
+    : submission;
 }
 
 // ============================================================================

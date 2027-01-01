@@ -3,6 +3,7 @@
  * Converts AntennaElement[] from Redux into MultiAntennaRequest for solver
  */
 
+import { findOverlappingElements } from './elementOverlap'
 import type { AntennaElement, Source } from '@/types/models'
 import { parseComplexString } from './complexNumber'
 import type {
@@ -269,7 +270,7 @@ export interface ValidationIssue {
 /**
  * Validate geometry of all visible/unlocked elements.
  * Checks: connected nodes, valid edges, lumped elements on both poles,
- * at least one source, segment length vs wavelength.
+ * at least one source, segment length vs wavelength, overlapping elements.
  */
 export function validateGeometry(
   elements: AntennaElement[],
@@ -384,6 +385,14 @@ export function validateGeometry(
         }
       }
     }
+  }
+
+  for (const [a, b] of findOverlappingElements(visibleElements)) {
+    issues.push({
+      severity: 'warning',
+      element: a.name || a.id,
+      message: `Touches or overlaps "${b.name || b.id}". Wires of different elements are not connected to each other; move them apart.`,
+    })
   }
 
   return issues
