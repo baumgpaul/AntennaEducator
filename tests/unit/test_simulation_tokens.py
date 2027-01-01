@@ -50,7 +50,8 @@ class TestUserIdentityTokenFields:
         assert u.has_active_flatrate is False
 
     def test_token_fields_in_serialization(self):
-        future = datetime(2026, 12, 31, tzinfo=timezone.utc)
+        # Relative to now: a fixed date expired on 2027-01-01 and broke CI
+        future = datetime.now(timezone.utc) + timedelta(days=365)
         u = UserIdentity(
             id="1",
             email="a@b.com",
