@@ -55,6 +55,22 @@ import { FolderDialog } from '@/components/common';
 import { formatErrorMessage } from '@/utils/errors';
 import type { Project } from '@/types/models';
 
+/** Folders whose name matches, or that hold a matching project or folder. */
+function filterFolderTree(
+  nodes: FolderTreeNode[],
+  query: string,
+  matchingProjects: Project[],
+): FolderTreeNode[] {
+  return nodes.flatMap((node) => {
+    const children = filterFolderTree(node.children, query, matchingProjects);
+    const matches =
+      node.name.toLowerCase().includes(query) ||
+      children.length > 0 ||
+      matchingProjects.some((p) => p.folder_id === node.id);
+    return matches ? [{ ...node, children }] : [];
+  });
+}
+
 /**
  * ProjectsPage - Main projects management page
  * Folders & projects with breadcrumb drill-down, grid/tree view
@@ -106,21 +122,34 @@ function ProjectsPage() {
 
   // ── Filtered & sorted projects ───────────────────────────────────────────
 
-  const filteredProjects = useMemo(() => {
-    return projects
-      .filter((project) => {
-        const matchesFolder = currentFolderId === null
-          ? !project.folder_id
-          : project.folder_id === currentFolderId;
-        if (!matchesFolder) return false;
+  const query = searchQuery.trim().toLowerCase();
 
-        const query = searchQuery.toLowerCase();
+  const matchingProjects = useMemo(
+    () =>
+      projects.filter((project) => {
         if (!query) return true;
         const nameMatch = project.name.toLowerCase().includes(query);
         const descriptionMatch = project.description &&
           !project.description.startsWith('[') &&
           project.description.toLowerCase().includes(query);
         return nameMatch || descriptionMatch;
+      }),
+    [projects, query],
+  );
+
+  // While searching, only folders that match or contain a match are shown
+  const matchingFolderTree = useMemo(
+    () => (query ? filterFolderTree(folderTree, query, matchingProjects) : folderTree),
+    [folderTree, query, matchingProjects],
+  );
+
+  const filteredProjects = useMemo(() => {
+    return matchingProjects
+      .filter((project) => {
+        const matchesFolder = currentFolderId === null
+          ? !project.folder_id
+          : project.folder_id === currentFolderId;
+        return matchesFolder;
       })
       .sort((a, b) => {
         switch (sortBy) {
@@ -133,13 +162,13 @@ function ProjectsPage() {
             return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
         }
       });
-  }, [projects, currentFolderId, searchQuery, sortBy]);
+  }, [matchingProjects, currentFolderId, sortBy]);
 
   // ── Child folders for current folder ─────────────────────────────────────
 
   const childFolders = useMemo(
-    () => findChildFolders(folderTree, currentFolderId),
-    [folderTree, currentFolderId],
+    () => findChildFolders(matchingFolderTree, currentFolderId),
+    [matchingFolderTree, currentFolderId],
   );
 
   // Count projects per folder
@@ -359,7 +388,7 @@ function ProjectsPage() {
   const renderHomeContent = () => {
     const showFolders = viewMode === 'grid' && childFolders.length > 0;
     const hasContent = viewMode === 'tree'
-      ? (folderTree.length > 0 || projects.length > 0)
+      ? (matchingFolderTree.length > 0 || matchingProjects.length > 0)
       : (showFolders || displayProjects.length > 0);
 
     if (loading && projects.length === 0) {
@@ -375,8 +404,8 @@ function ProjectsPage() {
     if (viewMode === 'tree') {
       return (
         <ProjectTreeView
-          folderTree={folderTree}
-          projects={projects}
+          folderTree={matchingFolderTree}
+          projects={matchingProjects}
           currentFolderId={currentFolderId}
           onSelectFolder={handleSelectFolder}
           onEditProject={handleEditProject}

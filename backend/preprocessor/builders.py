@@ -76,6 +76,8 @@ def create_dipole(
         raise ValueError("Gap must be non-negative")
     if gap >= length:
         raise ValueError("Gap must be less than total length")
+    if 2 * wire_radius >= length:
+        raise ValueError("The wire must be thinner than the dipole is long (2 x radius < length)")
     if segments < 1:
         raise ValueError("Number of segments must be at least 1")
 
@@ -343,6 +345,8 @@ def create_loop(
         raise ValueError("Wire radius must be positive")
     if gap < 0:
         raise ValueError("Gap cannot be negative")
+    if wire_radius >= radius:
+        raise ValueError("The wire radius must be smaller than the loop radius")
     if segments < 3:
         raise ValueError("Loop must have at least 3 segments")
 
@@ -630,6 +634,8 @@ def create_rod(
         raise ValueError("Wire radius must be positive")
     if segments < 1:
         raise ValueError("Rod must have at least 1 segment")
+    if 2 * wire_radius >= length:
+        raise ValueError("The wire must be thinner than the rod is long (2 x radius < length)")
 
     # Normalize orientation vector
     orient = np.array(orientation)

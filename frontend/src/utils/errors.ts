@@ -224,9 +224,11 @@ export function errorMessage(error: unknown, fallback: string): string {
   if (typeof error === 'string') return error || fallback // rejectWithValue payload after unwrap()
   const e = error as {
     response?: { data?: { detail?: unknown } }
+    details?: { detail?: unknown } | null // ApiError, as the API client rejects with
+    status?: unknown
     message?: unknown
   } | null
-  const detail = e?.response?.data?.detail
+  const detail = e?.response?.data?.detail ?? e?.details?.detail
   if (typeof detail === 'string' && detail) return detail
   if (detail && typeof detail === 'object') {
     const d = detail as { message?: unknown; required?: unknown; balance?: unknown }
@@ -235,6 +237,9 @@ export function errorMessage(error: unknown, fallback: string): string {
         ? `${d.message} (need ${d.required}, have ${d.balance})`
         : d.message
     }
+  }
+  if (e?.status === 502 || e?.status === 503 || e?.status === 504) {
+    return 'The server is not answering right now. Please try again in a minute.'
   }
   return typeof e?.message === 'string' && e.message ? e.message : fallback
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import solverReducer, { RESULTS_STALE_ACTIONS } from '../solverSlice';
+import solverReducer, { RESULTS_STALE_ACTIONS, loadSolverState } from '../solverSlice';
 import designReducer, * as designModule from '../designSlice';
 
 /** Every action type the design slice can produce (reducers + thunks). */
@@ -47,6 +47,29 @@ describe('results-stale action list (B32)', () => {
     expect(
       solverReducer(withResults, { type: 'design/setElementPosition', payload: {} }).resultsStale,
     ).toBe(true);
+  });
+
+  it('marks results stale when an antenna is added or the ground plane is switched', () => {
+    const withResults = {
+      ...solverReducer(undefined, { type: 'init' }),
+      results: { frequency: 1 } as never,
+    };
+    for (const type of [
+      designModule.generateDipole.fulfilled.type,
+      designModule.generateLoop.fulfilled.type,
+      designModule.generateRod.fulfilled.type,
+      designModule.generateCustom.fulfilled.type,
+      designModule.setGroundPlane.type,
+    ]) {
+      expect(solverReducer(withResults, { type, payload: {} }).resultsStale, type).toBe(true);
+    }
+  });
+
+  it('remembers over a reload that results are outdated', () => {
+    const load = (payload: object) =>
+      solverReducer(undefined, { type: loadSolverState.type, payload }).resultsStale;
+    expect(load({ results: { frequency: 1 }, resultsStale: true })).toBe(true);
+    expect(load({ results: { frequency: 1 } })).toBe(false); // saved by an older version
   });
 
   it('design reducer is importable alongside (no import cycle)', () => {

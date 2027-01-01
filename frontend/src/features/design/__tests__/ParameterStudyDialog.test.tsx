@@ -131,6 +131,58 @@ describe('ParameterStudyDialog', () => {
     });
   });
 
+  describe('Checks', () => {
+    const fill = async (label: RegExp, value: string) => {
+      const user = userEvent.setup();
+      const field = screen.getByLabelText(label);
+      await user.clear(field);
+      if (value) await user.type(field, value);
+    };
+    const run = () => screen.getByRole('button', { name: /Run/i });
+
+    it('suggests ±50 % around the current value', () => {
+      renderDialog();
+      expect(screen.getByLabelText(/Min/)).toHaveValue(150e6);
+      expect(screen.getByLabelText(/Max/)).toHaveValue(450e6);
+    });
+
+    it('explains a logarithmic sweep from 0 instead of crashing', async () => {
+      const onSubmit = vi.fn();
+      renderDialog({
+        onSubmit,
+        initialConfig: {
+          sweepVariables: [
+            { variableName: 'dipole_length', min: 0, max: 1, numPoints: 4, spacing: 'linear' },
+          ],
+        },
+      });
+      await userEvent.click(screen.getByLabelText('Logarithmic'));
+      expect(screen.getByText(/needs a minimum above 0/i)).toBeInTheDocument();
+      expect(run()).toBeDisabled();
+    });
+
+    it.each([
+      [/Min/, '900000000', /smaller than the maximum/i],
+      [/Min/, '', /enter a minimum/i],
+      [/Min/, '0', /frequency must be above 0/i],
+      [/Points/, '1', /at least 2/i],
+      [/Points/, '2.5', /at least 2/i],
+      [/Points/, '6000', /too many/i],
+    ])('%s = "%s" is refused', async (label, value, message) => {
+      renderDialog();
+      await fill(label, value);
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(run()).toBeDisabled();
+    });
+
+    it('warns about a large sweep but allows it', async () => {
+      renderDialog();
+      await fill(/Points/, '2000');
+      expect(screen.getByText(/large sweep/i)).toBeInTheDocument();
+      expect(run()).toBeEnabled();
+    });
+  });
+
   describe('Frequency-dependent geometry', () => {
     it('warns that a frequency sweep resizes a wavelength-scaled antenna', () => {
       renderDialog({}, [{ name: 'Dipole', expressions: { length: 'wavelength / 2' } }]);

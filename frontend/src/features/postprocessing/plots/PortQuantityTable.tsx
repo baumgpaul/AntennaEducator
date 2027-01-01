@@ -2,7 +2,7 @@
  * PortQuantityTable — tabular view of port-level quantities (impedance,
  * reflection coefficient, return loss, VSWR) per frequency or swept variable.
  *
- * Features: sortable columns, CSV export, engineering notation,
+ * Features: sortable columns, CSV export,
  * all sweep variables included as columns.
  */
 import React, { useMemo, useState, useCallback } from 'react';
@@ -63,38 +63,21 @@ function reflectionCoefficient(z: ComplexLike, z0: number): ComplexLike {
 }
 
 // ============================================================================
-// Engineering notation formatter
+// Formatting
 // ============================================================================
 
-const SI_PREFIXES: [number, string][] = [
-  [1e12, 'T'],
-  [1e9, 'G'],
-  [1e6, 'M'],
-  [1e3, 'k'],
-  [1, ''],
-  [1e-3, 'm'],
-  [1e-6, 'μ'],
-  [1e-9, 'n'],
-  [1e-12, 'p'],
-];
+const isFrequency = (name: string) => ['freq', 'frequency'].includes(name.toLowerCase());
 
-function formatEngineering(value: number, decimals = 3): string {
+/**
+ * Five significant digits without SI prefixes: "971.554m" for |Γ| = 0.97 was
+ * misread. The unit is in the column header.
+ */
+function formatTableValue(value: number | undefined): string {
+  if (value == null || Number.isNaN(value)) return '—';
   if (!Number.isFinite(value)) return value > 0 ? '∞' : '-∞';
-  if (value === 0) return '0';
-  const absVal = Math.abs(value);
-  for (const [threshold, prefix] of SI_PREFIXES) {
-    if (absVal >= threshold * 0.9995) {
-      return (value / threshold).toFixed(decimals).replace(/\.?0+$/, '') + prefix;
-    }
-  }
-  return value.toExponential(decimals);
-}
-
-function formatCell(value: number | undefined, useEng = true): string {
-  if (value == null) return '—';
-  if (!Number.isFinite(value)) return '∞';
-  if (useEng) return formatEngineering(value);
-  return value.toFixed(4);
+  const size = Math.abs(value);
+  if (size !== 0 && (size < 1e-3 || size >= 1e6)) return value.toExponential(3);
+  return Number(value.toPrecision(5)).toString();
 }
 
 // ============================================================================
@@ -133,7 +116,7 @@ function buildColumns(
     const varCols: TableColumn[] = parameterStudy.config.sweepVariables.map((sv) => ({
       key: sv.variableName,
       label: sv.variableName,
-      unit: sv.variableName.toLowerCase().includes('freq') ? 'Hz' : '',
+      unit: isFrequency(sv.variableName) ? 'MHz' : '',
     }));
     // Remove 'frequency' column from base — sweep variables replace it.
     // Also remove any column whose key matches a sweep variable name.
@@ -160,7 +143,8 @@ function extractRows(
       // Include ALL sweep variable values
       const sweepValues: Record<string, number> = {};
       for (const sv of parameterStudy.config.sweepVariables) {
-        sweepValues[sv.variableName] = pr.point.values[sv.variableName] ?? 0;
+        const value = pr.point.values[sv.variableName] ?? 0;
+        sweepValues[sv.variableName] = isFrequency(sv.variableName) ? value / 1e6 : value;
       }
       return buildRow(sweepValues, z, z0);
     });
@@ -344,7 +328,7 @@ export const PortQuantityTable: React.FC<PortQuantityTableProps> = ({
                     align="right"
                     sx={{ fontFamily: 'monospace', fontSize: 12 }}
                   >
-                    {formatCell(row[col.key])}
+                    {formatTableValue(row[col.key])}
                   </TableCell>
                 ))}
               </TableRow>

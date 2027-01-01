@@ -17,7 +17,7 @@ import {
 import { useForm, useWatch, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import ExpressionField from '@/components/ExpressionField';
+import ExpressionField, { useResolvedExpression } from '@/components/ExpressionField';
 import { useAppSelector } from '@/store/hooks';
 import { selectVariableContextNumeric } from '@/store/variablesSlice';
 import {
@@ -107,8 +107,10 @@ export const LoopDialog: React.FC<LoopDialogProps> = ({ open, onClose, onGenerat
   const sourceType = useWatch({ control, name: 'sourceType' });
 
   // Live 3D preview
+  const radius = useWatch({ control, name: 'radius' });
+  const radiusValue = useResolvedExpression(radius).value ?? NaN;
   const previewGeometry = useLoopPreview({
-    radius: useWatch({ control, name: 'radius' }),
+    radius,
     wireRadius: useWatch({ control, name: 'wireRadius' }),
     segments: useWatch({ control, name: 'segments' }),
     position: {
@@ -255,7 +257,10 @@ export const LoopDialog: React.FC<LoopDialogProps> = ({ open, onClose, onGenerat
                     label="Wire Radius"
                     fullWidth
                     unit="m"
-                    validate={(v) => (v > 0 ? null : 'Wire radius must be positive')}
+                    validate={(v) => {
+                      if (!(v > 0)) return 'Wire radius must be positive';
+                      return v >= radiusValue ? 'Must be smaller than the loop radius' : null;
+                    }}
                     disabled={isGenerating}
                   />
                 )}

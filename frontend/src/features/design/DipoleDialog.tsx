@@ -16,7 +16,7 @@ import {
 import { useForm, useWatch, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import ExpressionField from '@/components/ExpressionField';
+import ExpressionField, { useResolvedExpression } from '@/components/ExpressionField';
 import { useAppSelector } from '@/store/hooks';
 import { selectVariableContextNumeric } from '@/store/variablesSlice';
 import {
@@ -118,8 +118,11 @@ export const DipoleDialog: React.FC<DipoleDialogProps> = ({ open, onClose, onGen
 
   // Watch all geometry fields for live 3D preview
   const segments = useWatch({ control, name: 'segments' });
+  const length = useWatch({ control, name: 'length' });
+  // NaN while the length is not valid: then only the length field complains
+  const lengthValue = useResolvedExpression(length).value ?? NaN;
   const previewGeometry = useDipolePreview({
-    length: useWatch({ control, name: 'length' }),
+    length,
     radius: useWatch({ control, name: 'radius' }),
     gap: useWatch({ control, name: 'gap' }),
     segments,
@@ -309,7 +312,10 @@ export const DipoleDialog: React.FC<DipoleDialogProps> = ({ open, onClose, onGen
                     label="Wire Radius"
                     fullWidth
                     unit="m"
-                    validate={(v) => (v > 0 ? null : 'Radius must be positive')}
+                    validate={(v) => {
+                      if (!(v > 0)) return 'Radius must be positive';
+                      return 2 * v >= lengthValue ? 'The wire must be thinner than the dipole is long' : null;
+                    }}
                     disabled={isGenerating}
                   />
                 )}
@@ -328,7 +334,10 @@ export const DipoleDialog: React.FC<DipoleDialogProps> = ({ open, onClose, onGen
                     label="Feed Gap"
                     fullWidth
                     unit="m"
-                    validate={(v) => (v >= 0 ? null : 'Gap must be non-negative')}
+                    validate={(v) => {
+                      if (!(v >= 0)) return 'Gap must be non-negative';
+                      return v >= lengthValue ? 'The gap must be shorter than the dipole' : null;
+                    }}
                     disabled={isGenerating}
                   />
                 )}

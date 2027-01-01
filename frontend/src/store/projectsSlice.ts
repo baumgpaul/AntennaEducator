@@ -3,8 +3,9 @@
  * Manages project list, current project, and CRUD operations
  */
 
-import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit'
+import { createSlice, createAsyncThunk, miniSerializeError, PayloadAction } from '@reduxjs/toolkit'
 import type { Project, Simulation } from '@/types/models'
+import type { ApiError } from '@/types/api'
 import * as projectsApi from '@/api/projects'
 import type { CreateProjectRequest, UpdateProjectRequest } from '@/api/projects'
 
@@ -32,6 +33,12 @@ const initialState: ProjectsState = {
   selectedProjectId: null,
 }
 
+/** Keeps the HTTP status and details: the default drops them (413, 404 look like any error). */
+const serializeApiError = (error: unknown) => {
+  const { status, details } = (error ?? {}) as Partial<ApiError>
+  return { ...miniSerializeError(error), status, details }
+}
+
 // Async thunks
 export const fetchProjects = createAsyncThunk(
   'projects/fetchProjects',
@@ -46,7 +53,8 @@ export const fetchProject = createAsyncThunk(
   async (id: string) => {
     const project = await projectsApi.getProject(id)
     return project
-  }
+  },
+  { serializeError: serializeApiError }
 )
 
 export const createProject = createAsyncThunk(
@@ -62,7 +70,8 @@ export const updateProject = createAsyncThunk(
   async ({ id, data }: { id: string | number; data: UpdateProjectRequest }) => {
     const project = await projectsApi.updateProject(id, data)
     return project
-  }
+  },
+  { serializeError: serializeApiError }
 )
 
 export const deleteProject = createAsyncThunk(

@@ -444,7 +444,8 @@ export const WirePreview3D: React.FC<WirePreview3DProps> = ({
       }}
     >
       <Canvas
-        camera={{ fov: 50, near: 0.001, far: 1000 }}
+        // Z points up, as in the designer
+        camera={{ fov: 50, near: 0.001, far: 1000, up: [0, 0, 1] }}
         style={{ background: bgColor }}
       >
         <ambientLight intensity={0.5} />

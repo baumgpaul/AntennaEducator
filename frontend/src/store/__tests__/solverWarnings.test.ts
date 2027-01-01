@@ -14,6 +14,12 @@ describe('notifySolverWarnings', () => {
     });
   });
 
+  it('shows the element name instead of its id', () => {
+    const dispatch = vi.fn();
+    notifySolverWarnings(dispatch, { warnings: ['el-1: too coarse'] }, new Set(), [{ id: 'el-1', name: 'Dipole' }]);
+    expect(dispatch.mock.calls[0][0].payload.message).toBe('Dipole: too coarse');
+  });
+
   it('does nothing without warnings (older responses)', () => {
     const dispatch = vi.fn();
     notifySolverWarnings(dispatch, {});

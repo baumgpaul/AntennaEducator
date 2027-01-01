@@ -55,6 +55,7 @@ import {
   selectPngExportRequest,
 } from '@/store/postprocessingSlice';
 import { downloadFile, safeFilename } from '@/utils/exportData';
+import { singlePointSweep } from '@/utils/studySweep';
 import { selectSelectedFrequencyHz, selectSolveMode, selectSweepPointIndex } from '@/store/solverSlice';
 
 
@@ -209,6 +210,9 @@ function PostprocessingTab({
   const selectedViewId = useAppSelector(selectSelectedViewId);
   const selectedItemId = useAppSelector(selectSelectedItemId);
   const resultsStale = useAppSelector(selectResultsStale);
+  // Table and Smith chart show a single solve as one point
+  const singleSolve = useAppSelector((state) => state.solver.multiAntennaResults);
+  const portSweep = useMemo(() => frequencySweep ?? singlePointSweep(singleSolve), [frequencySweep, singleSolve]);
   const isSolved = useAppSelector(selectIsSolved);
   const solverResults = useAppSelector(selectSolverResults);
   const radiationPattern = useAppSelector(selectRadiationPattern);
@@ -634,7 +638,7 @@ function PostprocessingTab({
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', overflow: 'auto' }}>
                 <SmithChartViewPanel
                   dataSource={smithItem?.smithDataSource ?? 'frequency-sweep'}
-                  frequencySweep={frequencySweep}
+                  frequencySweep={portSweep}
                   parameterStudy={parameterStudy}
                   z0={smithItem?.referenceImpedance ?? portZ0}
                   title={smithItem?.label}
@@ -811,7 +815,7 @@ function PostprocessingTab({
               <Box sx={{ height: '100%', overflow: 'auto', p: 2 }}>
                 <PortQuantityTable
                   columns={tableItem.tableColumns ?? PORT_TABLE_COLUMNS}
-                  frequencySweep={frequencySweep}
+                  frequencySweep={portSweep}
                   parameterStudy={parameterStudy}
                   z0={portZ0}
                   title={tableItem.label}

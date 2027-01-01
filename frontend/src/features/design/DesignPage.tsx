@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
-import { Box, Snackbar, Alert, Button } from '@mui/material';
+import { Box, Snackbar, Alert, Button, Typography } from '@mui/material';
 import { Lock as LockIcon, ArrowBack as BackIcon } from '@mui/icons-material';
 import { debounce } from 'lodash';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { errorMessage, parseApiError } from '@/utils/errors';
+import { errorMessage, formatErrorMessage, parseApiError } from '@/utils/errors';
 import {
   generateDipole,
   generateLoop,
@@ -33,7 +33,7 @@ import {
   selectGroundPlane,
 } from '@/store/designSlice';
 import { updateProject, fetchProject } from '@/store/projectsSlice';
-import { addNotification, showError, showSuccess } from '@/store/uiSlice';
+import { addNotification, showError, showSuccess, showWarning } from '@/store/uiSlice';
 import { selectRequestedFields, selectDirectivityRequested, selectSolverState, setFieldDefinitions, loadSolverState, resetSolver } from '@/store/solverSlice';
 import { loadViewConfigurations, clearViewConfigurations } from '@/store/postprocessingSlice';
 import type { CustomConfig, LumpedElement, Port, Source } from '@/types/models';
@@ -153,6 +153,7 @@ function DesignPage() {
     parameterStudy: solverState.parameterStudy,
     parameterStudyConfig: solverState.parameterStudyConfig,
     selectedSweepPointIndex: solverState.selectedSweepPointIndex,
+    resultsStale: solverState.resultsStale,
   });
 
   // Map solver status to SolverTab-compatible type
@@ -180,6 +181,7 @@ function DesignPage() {
   const projectLoadingRef = useRef<boolean>(true);
   const [currentTab, setCurrentTab] = useState<PeecStepId>('designer');
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
+  const [loadError, setLoadError] = useState<{ projectId: string; title: string; message: string } | null>(null);
 
   // Submission state
   const submitLoading = useAppSelector(selectSubmitLoading);
@@ -203,14 +205,33 @@ function DesignPage() {
 
   // Load project on mount if projectId exists
   useEffect(() => {
+    let active = true;
     if (projectId) {
-      dispatch(fetchProject(projectId));
+      dispatch(fetchProject(projectId))
+        .unwrap()
+        .then(() => {
+          if (active) setLoadError(null);
+        })
+        .catch((error) => {
+          if (!active) return;
+          const missing = (error as { status?: number })?.status === 404;
+          setLoadError({
+            projectId,
+            title: missing ? 'Project not found' : 'The project could not be loaded',
+            message: missing
+              ? 'It may have been deleted, or it belongs to someone else.'
+              : formatErrorMessage(error),
+          });
+        });
       // Clear documentation state so stale content from a previous project
       // isn't shown while the new project's docs load
       dispatch(clearDocumentation());
     }
     // Load user folders to determine course association
     dispatch(fetchFolders());
+    return () => {
+      active = false;
+    };
   }, [projectId, dispatch]);
 
   // Parse and restore design elements from project
@@ -306,11 +327,18 @@ function DesignPage() {
     groundPlane: typeof groundPlane;
   };
   const saveProjectDebounced = useMemo(() => {
+    // Sweep that turned out too large to save: later saves leave it out at once
+    const unsavable: { sweep: unknown } = { sweep: null };
     const save = debounce(async (snapshot: SaveSnapshot, retryCount = 0) => {
       if (!projectId) {
         return;
       }
-      const { elements: projectElements, fields, views, solverData, variables: projectVariables } = snapshot;
+      const { elements: projectElements, fields, views, variables: projectVariables } = snapshot;
+      const sweep = snapshot.solverData.parameterStudy ?? snapshot.solverData.frequencySweep;
+      const solverData =
+        sweep && sweep === unsavable.sweep
+          ? { ...snapshot.solverData, parameterStudy: null, frequencySweep: null, solveMode: 'single' as const }
+          : snapshot.solverData;
 
       const MAX_RETRIES = 3;
       const RETRY_DELAYS = [1000, 2000, 4000]; // Exponential backoff
@@ -359,7 +387,15 @@ function DesignPage() {
         // Check if error is retryable (e.g., 413 Payload Too Large is NOT retryable)
         const parsedError = parseApiError(error);
 
-        if (parsedError.retryable && retryCount < MAX_RETRIES) {
+        if ((error as { status?: number })?.status === 413 && sweep && unsavable.sweep !== sweep) {
+          // Keep everything else: save again without the sweep
+          unsavable.sweep = sweep;
+          dispatch(showWarning(
+            'The sweep results are too large to save. The project is saved without them: export them before you leave, or sweep fewer points.',
+            15000,
+          ));
+          save(snapshot, retryCount);
+        } else if (parsedError.retryable && retryCount < MAX_RETRIES) {
           // Retry after delay
           const delay = RETRY_DELAYS[retryCount];
           setSaveStatus('saving');
@@ -1014,6 +1050,16 @@ function DesignPage() {
       dispatch(showSuccess('Project submitted successfully!'));
     }
   };
+
+  if (loadError && loadError.projectId === projectId) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 10, px: 2 }}>
+        <Typography variant="h5" gutterBottom>{loadError.title}</Typography>
+        <Typography variant="body1" sx={{ color: 'text.secondary', mb: 3 }}>{loadError.message}</Typography>
+        <Button variant="contained" onClick={() => navigate('/projects')}>My projects</Button>
+      </Box>
+    );
+  }
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

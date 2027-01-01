@@ -2,13 +2,13 @@
  * Tests for requested fields persistence in DesignPage
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor, cleanup } from '@testing-library/react';
+import { act, render, waitFor, cleanup } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import DesignPage from '../DesignPage';
 import designReducer from '@/store/designSlice';
-import solverReducer from '@/store/solverSlice';
+import solverReducer, { loadSolverState } from '@/store/solverSlice';
 import projectsReducer from '@/store/projectsSlice';
 import uiReducer from '@/store/uiSlice';
 import postprocessingReducer from '@/store/postprocessingSlice';
@@ -105,6 +105,50 @@ describe('DesignPage - Field Persistence', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  describe('Loading and saving problems', () => {
+    const project = {
+      id: 1,
+      name: 'Test Project',
+      description: '',
+      created_at: '2025-01-01',
+      updated_at: '2025-01-01',
+    };
+
+    it('says so when the project does not exist', async () => {
+      vi.mocked(projectsApi.getProject).mockRejectedValue({ message: 'x', status: 404 });
+      const { findByText } = renderWithProviders(<DesignPage />);
+      expect(await findByText('Project not found')).toBeInTheDocument();
+    });
+
+    it('saves everything else when the sweep is too large', async () => {
+      vi.mocked(projectsApi.getProject).mockResolvedValue(project);
+      vi.mocked(projectsApi.updateProject).mockImplementation(async (_id, data) => {
+        if (data.simulation_results?.frequencySweep) throw { message: 'x', status: 413 };
+        return project;
+      });
+      const { store } = renderWithProviders(<DesignPage />);
+      await waitFor(() => expect(store.getState().projects.currentProject).toBeTruthy());
+      await new Promise((r) => setTimeout(r, 600)); // saves start after loading has settled
+
+      act(() => {
+        store.dispatch(
+          loadSolverState({
+            results: { frequency: 3e8 } as never,
+            frequencySweep: { frequencies: [1e8, 2e8], results: [], currentDistributions: [] } as never,
+          }),
+        );
+      });
+
+      await waitFor(() => expect(projectsApi.updateProject).toHaveBeenCalledTimes(2), { timeout: 6000 });
+      const saved = vi.mocked(projectsApi.updateProject).mock.calls[1][1].simulation_results!;
+      expect(saved.frequencySweep).toBeNull();
+      expect(saved.results).toEqual({ frequency: 3e8 });
+      // The open project keeps its sweep; the user is told
+      expect(store.getState().solver.frequencySweep).not.toBeNull();
+      expect(store.getState().ui.notifications.some((n) => /too large to save/.test(n.message))).toBe(true);
+    }, 15000);
   });
 
   describe('Loading fields from project', () => {

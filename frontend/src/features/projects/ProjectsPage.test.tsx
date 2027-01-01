@@ -235,6 +235,41 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Dipole Test')).toBeInTheDocument();
       expect(screen.queryByText('Loop Test')).not.toBeInTheDocument();
     });
+
+    await userEvent.clear(searchInput);
+    await userEvent.type(searchInput, 'zzz');
+    expect(await screen.findByText('No projects found')).toBeInTheDocument();
+  });
+
+  it('search hides folders without a match and keeps those with one', async () => {
+    const folder = (id: string, name: string) => ({ id, name, parent_folder_id: null });
+    server.use(
+      http.get('http://localhost:8010/api/projects', () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            name: 'Dipole Test',
+            folder_id: 'f1',
+            created_at: '2025-01-01T00:00:00Z',
+            updated_at: '2025-01-01T00:00:00Z',
+          },
+        ]),
+      ),
+      http.get('http://localhost:8010/api/folders', () =>
+        HttpResponse.json([folder('f1', 'Homework'), folder('f2', 'Lectures')]),
+      ),
+    );
+    renderWithRedux(<ProjectsPage />);
+    expect(await screen.findByText('Lectures')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Search projects...');
+    await userEvent.type(searchInput, 'dipole');
+    expect(screen.getByText('Homework')).toBeInTheDocument(); // holds the match
+    expect(screen.queryByText('Lectures')).not.toBeInTheDocument();
+
+    await userEvent.clear(searchInput);
+    await userEvent.type(searchInput, 'zzz');
+    expect(screen.getByText('No projects found')).toBeInTheDocument();
   });
 
   it('should sort projects by different criteria', async () => {

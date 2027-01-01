@@ -1,5 +1,16 @@
 import { projectsClient } from './client';
 import type { Project } from '@/types/models';
+import { packResults, unpackResults } from '@/utils/packedResults';
+
+/** Project as sent: large results come compressed in a field of their own. */
+type ProjectResponse = Project & { simulation_results_packed?: string | null };
+
+const ACCEPT_PACKED = { params: { packed: true } };
+
+async function unpackProject(data: ProjectResponse): Promise<Project> {
+  const { simulation_results_packed: packed, ...project } = data;
+  return packed ? { ...project, simulation_results: await unpackResults(packed) } : project;
+}
 
 /**
  * Projects API - CRUD operations for projects
@@ -38,8 +49,8 @@ export async function getProjects(): Promise<Project[]> {
  * Get a single project by ID
  */
 export async function getProject(id: string | number): Promise<Project> {
-  const response = await projectsClient.get<Project>(`/api/projects/${id}`);
-  return response.data;
+  const response = await projectsClient.get<ProjectResponse>(`/api/projects/${id}`, ACCEPT_PACKED);
+  return unpackProject(response.data);
 }
 
 /**
@@ -54,8 +65,18 @@ export async function createProject(data: CreateProjectRequest): Promise<Project
  * Update an existing project
  */
 export async function updateProject(id: string | number, data: UpdateProjectRequest): Promise<Project> {
-  const response = await projectsClient.put<Project>(`/api/projects/${id}`, data);
-  return response.data;
+  const packed = await packResults(data.simulation_results);
+  if (!packed) {
+    const response = await projectsClient.put<ProjectResponse>(`/api/projects/${id}`, data, ACCEPT_PACKED);
+    return unpackProject(response.data);
+  }
+  const { simulation_results, ...rest } = data;
+  const response = await projectsClient.put<Project>(`/api/projects/${id}`, {
+    ...rest,
+    simulation_results_packed: packed,
+  });
+  // The answer leaves large results out: they are the ones just sent
+  return { ...response.data, simulation_results };
 }
 
 /**

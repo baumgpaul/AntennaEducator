@@ -124,9 +124,25 @@ export function throttleRetryDelay(attempt: number, random: () => number = Math.
 
 const isThrottled = (status?: number) => status === 429 || status === 503
 
+// AWS puts a function to sleep after a few weeks without calls. The next call is
+// refused with a fast 502, without running, until the function is awake (17 s
+// measured). A slow 502 is a crash during the work and is not repeated.
+export const WAKE_RETRIES = 11
+const FAST_502_MS = 5000
+
+/** 1 s, 2 s, then every 3 s: about 30 s in all. */
+export const wakeRetryDelay = (attempt: number) => Math.min(3000, 1000 * 2 ** attempt)
+
 interface ClientOptions {
-  /** Retry 429/503 answers; only for idempotent (compute) services. */
+  /** Retry 429/503 answers, and 502 for more than GET; only for idempotent (compute) services. */
   retryThrottled?: boolean
+}
+
+type RetryConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean
+  _throttleRetries?: number
+  _wakeRetries?: number
+  _sentAt?: number
 }
 
 // Create base Axios instance
@@ -145,6 +161,8 @@ export const createApiClient = (
   // Request interceptor - add auth token if available
   instance.interceptors.request.use(
     async (config) => {
+      ;(config as RetryConfig)._sentAt = Date.now()
+
       // Development mode: use stub token if auth is disabled
       const authEnabled = import.meta.env.VITE_ENABLE_AUTH === 'true'
 
@@ -177,10 +195,7 @@ export const createApiClient = (
   instance.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
-      const originalRequest = error.config as InternalAxiosRequestConfig & {
-        _retry?: boolean
-        _throttleRetries?: number
-      }
+      const originalRequest = error.config as RetryConfig
 
       const throttleAttempt = originalRequest?._throttleRetries ?? 0
       if (
@@ -191,6 +206,19 @@ export const createApiClient = (
       ) {
         originalRequest._throttleRetries = throttleAttempt + 1
         await new Promise((resolve) => setTimeout(resolve, throttleRetryDelay(throttleAttempt)))
+        return instance(originalRequest)
+      }
+
+      const wakeAttempt = originalRequest?._wakeRetries ?? 0
+      if (
+        originalRequest &&
+        error.response?.status === 502 &&
+        (retryThrottled || originalRequest.method?.toLowerCase() === 'get') &&
+        Date.now() - (originalRequest._sentAt ?? 0) < FAST_502_MS &&
+        wakeAttempt < WAKE_RETRIES
+      ) {
+        originalRequest._wakeRetries = wakeAttempt + 1
+        await new Promise((resolve) => setTimeout(resolve, wakeRetryDelay(wakeAttempt)))
         return instance(originalRequest)
       }
 

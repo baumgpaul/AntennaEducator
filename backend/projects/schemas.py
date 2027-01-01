@@ -281,6 +281,13 @@ class ProjectUpdate(BaseModel):
     design_state: Optional[Dict[str, Any]] = None
     simulation_config: Optional[Dict[str, Any]] = None
     simulation_results: Optional[Dict[str, Any]] = None
+    simulation_results_packed: Optional[str] = Field(
+        None,
+        description=(
+            "Large results as base64(gzip(JSON)), used instead of simulation_results. "
+            "The response then does not repeat the results."
+        ),
+    )
     ui_state: Optional[Dict[str, Any]] = None
     documentation: Optional[Dict[str, Any]] = None
     folder_id: Optional[str] = Field(None, description="Move project to a different folder.")
@@ -295,6 +302,10 @@ class ProjectResponse(ProjectBase):
     user_id: str
     folder_id: Optional[str] = None
     source_project_id: Optional[str] = None
+    simulation_results_packed: Optional[str] = Field(
+        None,
+        description="Large results as base64(gzip(JSON)) if asked for with ?packed=true",
+    )
     created_at: datetime
     updated_at: datetime
     last_opened_at: Optional[datetime] = None
@@ -417,4 +428,5 @@ class SubmissionDetailResponse(SubmissionResponse):
     frozen_design_state: Optional[Dict[str, Any]] = None
     frozen_simulation_config: Optional[Dict[str, Any]] = None
     frozen_simulation_results: Optional[Dict[str, Any]] = None
+    frozen_simulation_results_packed: Optional[str] = None
     frozen_ui_state: Optional[Dict[str, Any]] = None

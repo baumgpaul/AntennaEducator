@@ -41,6 +41,7 @@ from backend.projects.documentation_service import DocumentationService, get_doc
 # Folder & course management routes
 from backend.projects.folder_routes import _deep_copy_project
 from backend.projects.folder_routes import router as folder_router
+from backend.projects.packed_results import pack_results, unpack_results
 from backend.projects.results_service import ResultsService, get_results_service
 from backend.projects.schemas import (
     DocumentationContentRequest,
@@ -281,9 +282,18 @@ async def list_projects(
     return projects
 
 
+def _with_packed_results(project: dict) -> dict:
+    """Move large results into the compressed field (6 MB response limit)."""
+    packed = pack_results(project.get("simulation_results"))
+    if packed is None:
+        return project
+    return {**project, "simulation_results": None, "simulation_results_packed": packed}
+
+
 @app.get("/api/projects/{project_id}", response_model=ProjectResponse)
 async def get_project(
     project_id: str,
+    packed: bool = False,
     user: UserIdentity = Depends(get_current_user),
     repo: DynamoDBProjectRepository = Depends(get_repository),  # uses its table
     results_svc: ResultsService = Depends(get_results_service),
@@ -313,13 +323,14 @@ async def get_project(
         except Exception as e:
             logger.warning("Failed to hydrate results for %s: %s", project_id, e)
 
-    return project
+    return _with_packed_results(project) if packed else project
 
 
 @app.put("/api/projects/{project_id}", response_model=ProjectResponse)
 async def update_project(
     project_id: str,
     data: ProjectUpdate,
+    packed: bool = False,
     user: UserIdentity = Depends(get_current_user),
     repo: ProjectRepository = Depends(get_repository),
     results_svc: ResultsService = Depends(get_results_service),
@@ -333,12 +344,16 @@ async def update_project(
         await _authorize_target_folder(data.folder_id, user)
 
     # Store large results in S3, keep only keys in DynamoDB
-    slim_results = data.simulation_results
-    if data.simulation_results:
+    was_packed = data.simulation_results_packed is not None
+    new_results = (
+        unpack_results(data.simulation_results_packed)
+        if data.simulation_results_packed is not None
+        else data.simulation_results
+    )
+    slim_results = new_results
+    if new_results:
         try:
-            slim_results, _ = await results_svc.extract_and_store(
-                project_id, data.simulation_results
-            )
+            slim_results, _ = await results_svc.extract_and_store(project_id, new_results)
         except Exception as e:
             logger.error("S3 storage failed during project update: %s", e)
             raise HTTPException(
@@ -358,8 +373,11 @@ async def update_project(
         folder_id=data.folder_id,
     )
 
-    # Hydrate results from S3 before returning (so frontend gets full data)
-    if updated.get("simulation_results"):
+    # Hydrate results from S3 before returning (so frontend gets full data).
+    # A client that sent packed results has them and could not get them back in 6 MB.
+    if was_packed:
+        updated["simulation_results"] = None
+    elif updated.get("simulation_results"):
         try:
             updated["simulation_results"] = await results_svc.hydrate_results(
                 project_id, updated["simulation_results"]
@@ -367,7 +385,7 @@ async def update_project(
         except Exception as e:
             logger.warning("Failed to hydrate results for %s: %s", project_id, e)
 
-    return updated
+    return _with_packed_results(updated) if packed else updated
 
 
 @app.delete("/api/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
