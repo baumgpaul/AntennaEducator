@@ -40,7 +40,7 @@ gitleaks runs in pre-commit and CI ("Secret scan" is required on `main`).
 - Optimizer Lab is an **experiment for admins**: `/optimizer`, build flag `VITE_FEATURE_OPTIMIZER`
   (Terraform `enable_optimizer`). Library `optlab/` (pure numpy, ask/tell, resumable state);
   `backend/optimizer` (PEEC rebuild, KPIs, runs) inside the solver service; runs go in chunks on
-  their own SQS queue (`optimizer.tf`). Keep the problem interface general (FEM later).
+  the jobs SQS queue (`optimizer.tf`). Keep the problem interface general (FEM later).
 - Unified PEEC + FEM plan, order A → B → C → D (A1–C1 done; see `.notes/TODO.md` for the
   current step). Shared modules: `features/workflow` (shell), `features/fieldview`
   (field viewer), `features/results` (results workspace).

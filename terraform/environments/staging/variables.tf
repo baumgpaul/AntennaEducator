@@ -72,7 +72,7 @@ variable "enable_optimizer" {
   description = <<-EOT
     Optimizer Lab (preview, optimizer.tf). false (default): the frontend is built
     without it and the solver answers 404 on /api/optimizer; no queue ($0).
-    true: built in, visible to admins only; runs on its own queue (~$0.12/month idle).
+    true: built in, visible to admins only; runs use the jobs queue (needs async_jobs = "lambda").
   EOT
   type        = bool
   default     = false

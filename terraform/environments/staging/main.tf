@@ -405,11 +405,11 @@ module "lambda_solver" {
   # 40 lets a class of ~30-40 students solve at the same time (sweeps go in
   # batches of up to 25 frequencies, 4 batches per user in parallel). The cap
   # stays because it bounds the worst case: 42 x 2 GB around the clock is
-  # ~5 USD/hour for the solver, ~8.6 USD/hour for all API Lambdas together
+  # ~4.8 USD/hour for the solver, ~8.4 USD/hour for all API Lambdas together
   # (was ~2.7). Idle costs nothing. The AWS account is shared (limit 400):
   # keep at least 100 unreserved for the other projects — all caps here add up
-  # to 94. +2 for optimizer chunks (optimizer.tf).
-  reserved_concurrent_executions = var.enable_optimizer ? 42 : 40
+  # to 92. Optimizer chunks run from the jobs queue's share (optimizer.tf).
+  reserved_concurrent_executions = 40
 
   environment_variables = {
     USE_COGNITO          = "true"
@@ -425,7 +425,7 @@ module "lambda_solver" {
     RESULTS_BUCKET_NAME = module.s3_results.bucket_name
     # Optimizer Lab (optimizer.tf)
     ENABLE_OPTIMIZER    = var.enable_optimizer ? "true" : "false"
-    OPTIMIZER_QUEUE_URL = var.enable_optimizer ? aws_sqs_queue.optimizer[0].url : ""
+    OPTIMIZER_QUEUE_URL = var.enable_optimizer && var.async_jobs == "lambda" ? aws_sqs_queue.jobs[0].url : ""
   }
 
   dynamodb_table_arns = [module.dynamodb.table_arn]

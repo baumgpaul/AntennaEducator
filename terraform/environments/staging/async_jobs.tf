@@ -44,7 +44,8 @@ resource "aws_lambda_event_source_mapping" "jobs" {
   function_name    = module.lambda_solver.function_name
   batch_size       = 1
   scaling_config {
-    # Big solves and sweep batches of a whole class run here; leaves 20 of the
+    # Big solves, sweep batches of a whole class and optimizer chunks
+    # (optimizer.tf) run here; leaves 20 of the
     # solver's 40 reserved executions for inline (small) requests. The solver's
     # reserved concurrency still bounds the total, so this adds no cost.
     maximum_concurrency = 20
@@ -80,7 +81,7 @@ resource "aws_cloudwatch_metric_alarm" "jobs_dlq" {
   count = local.async_jobs && local.ops_alarms ? 1 : 0
 
   alarm_name          = "antenna-simulator-${var.environment}-jobs-dead-letter"
-  alarm_description   = "A solve job failed twice (timeout or crash) — see the solver Lambda log"
+  alarm_description   = "A queued job or optimizer chunk failed twice (timeout or crash) — see the solver Lambda log"
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateNumberOfMessagesVisible"
   dimensions          = { QueueName = aws_sqs_queue.jobs_dlq[0].name }

@@ -14,9 +14,9 @@ $ErrorActionPreference = "Stop"
 # Concurrency limits must match terraform/environments/staging/main.tf
 $lambdaConfig = @{
     "projects"      = 10
-    "preprocessor"  = 5
-    "solver"        = 10
-    "postprocessor" = 5
+    "preprocessor"  = 20
+    "solver"        = 40
+    "postprocessor" = 20
 }
 
 Write-Host "EMERGENCY RESTORE — Setting Lambda concurrency to normal values" -ForegroundColor Green

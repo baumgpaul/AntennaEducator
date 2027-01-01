@@ -1,7 +1,7 @@
 """Optimization runs in the background (Optimizer Lab, admin-only preview).
 
     POST /api/optimizer/runs              spec stored, run queued
-    (SQS optimizer queue -> solver Lambda: run_chunk)
+    (SQS jobs queue -> solver Lambda: run_chunk)
         iterates for at most CHUNK_SECONDS (Lambda timeout: 15 min), writes a
         checkpoint (state + history) every CHECKPOINT_SECONDS, then queues
         itself again until a stopping criterion holds or the user stops it
