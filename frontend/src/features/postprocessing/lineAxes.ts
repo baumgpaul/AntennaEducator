@@ -35,6 +35,8 @@ export function defaultYAxis(traces: PlotTrace[]): AxisConfig {
   const q = first.quantity;
   switch (q.source) {
     case 'port': {
+      if (q.quantity === 'impedance_phase' || q.quantity === 'reflection_coefficient_phase')
+        return { label: 'Phase', unit: '°', scale: 'linear' };
       if (q.quantity.startsWith('impedance')) return { label: 'Impedance', unit: 'Ω', scale: 'linear' };
       if (q.quantity === 'return_loss') return { label: 'Return Loss', unit: 'dB', scale: 'linear' };
       if (q.quantity === 'vswr') return { label: 'VSWR', unit: '', scale: 'linear' };
@@ -51,6 +53,12 @@ export function defaultYAxis(traces: PlotTrace[]): AxisConfig {
     default:
       return { label: first.label, unit: '', scale: 'linear' };
   }
+}
+
+/** The trace with its unit in the label, for CSV headers. */
+export function withUnit(trace: PlotTrace): PlotTrace {
+  const { unit } = defaultYAxis([trace]);
+  return unit && !trace.label.includes(`[${unit}]`) ? { ...trace, label: `${trace.label} [${unit}]` } : trace;
 }
 
 interface LinePlotAxes {

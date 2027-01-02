@@ -109,7 +109,8 @@ export interface RodConfig {
 
 export interface CustomConfig {
   name?: string
-  nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number }>
+  /** nodeType is kept in the app only: terminals are the nodes the circuit editor offers */
+  nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number; nodeType?: 'regular' | 'terminal' }>
   edges: Array<{ node_start: number; node_end: number; radius?: number }>
   sources?: Array<{
     type: 'voltage' | 'current'

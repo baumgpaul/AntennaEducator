@@ -306,6 +306,26 @@ const postprocessingSlice = createSlice({
       state.pngExportRequest = (state.pngExportRequest ?? 0) + 1;
     },
   },
+  extraReducers: (builder) => {
+    // A deleted field takes its items and curves along (matched by type: solverSlice imports this store)
+    builder.addMatcher(
+      (action): action is PayloadAction<string> => action.type === 'solver/deleteFieldRegion',
+      (state, { payload: fieldId }) => {
+        for (const view of state.viewConfigurations) {
+          view.items = view.items.filter((item) => {
+            if (item.fieldId === fieldId) return false;
+            const count = item.traces?.length ?? 0;
+            if (count === 0) return true;
+            item.traces = item.traces?.filter((t) => !(t.quantity.source === 'field' && t.quantity.fieldId === fieldId));
+            return (item.traces?.length ?? 0) > 0;
+          });
+        }
+        if (!state.viewConfigurations.some((v) => v.items.some((i) => i.id === state.selectedItemId))) {
+          state.selectedItemId = null;
+        }
+      },
+    );
+  },
 });
 
 // Export actions

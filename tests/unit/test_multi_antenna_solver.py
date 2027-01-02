@@ -410,3 +410,36 @@ class TestParasiticElements:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestParallelVoltageSources:
+    """Ideal voltage sources between the same two nodes must agree."""
+
+    @staticmethod
+    def _solve(*sources):
+        antenna = AntennaInput(
+            antenna_id="dipole",
+            nodes=[[0.0, 0.0, 0.125 * i] for i in range(5)],
+            edges=[[i, i + 1] for i in range(1, 5)],
+            radii=[0.001] * 4,
+            voltage_sources=[VoltageSourceInput(**s) for s in sources],
+        )
+        return solve_multi_antenna([antenna], 300e6, SolverConfiguration())
+
+    @pytest.mark.parametrize(
+        "second",
+        [
+            {"node_start": 2, "node_end": 3, "value": 2.0},
+            {"node_start": 3, "node_end": 2, "value": 1.0},  # reversed: -1 V
+        ],
+    )
+    def test_different_values_are_rejected(self, second):
+        with pytest.raises(ValueError, match="same two nodes"):
+            self._solve({"node_start": 2, "node_end": 3, "value": 1.0}, second)
+
+    def test_series_resistance_is_accepted(self):
+        result = self._solve(
+            {"node_start": 2, "node_end": 3, "value": 1.0},
+            {"node_start": 2, "node_end": 3, "value": 2.0, "R": 50.0},
+        )
+        assert result["converged"]

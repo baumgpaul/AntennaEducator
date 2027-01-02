@@ -10,9 +10,11 @@ import App from './App';
 import { store } from './store';
 import { lightTheme, darkTheme } from './theme';
 import { useAppSelector } from './store/hooks';
+import { installChunkReload } from './utils/chunkReload';
 import { installGlobalErrorReporting } from './utils/errorReporting';
 
 installGlobalErrorReporting();
+installChunkReload();
 
 /**
  * ThemeWrapper component handles theme switching based on Redux state

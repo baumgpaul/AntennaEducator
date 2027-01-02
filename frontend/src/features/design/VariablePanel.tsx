@@ -35,6 +35,8 @@ import {
   updateVariable,
   removeVariable,
 } from '@/store/variablesSlice'
+import type { AntennaElement } from '@/types/models'
+import { variableUsers } from '@/utils/variableUsage'
 import {
   BUILTIN_CONSTANTS,
   formatValue,
@@ -56,6 +58,7 @@ const DISPLAYED_CONSTANTS: Array<{
 ]
 
 /** Compact cell styling */
+const NO_ELEMENTS: AntennaElement[] = []
 const cellSx = { py: 0.25, px: 0.5, border: 'none' } as const
 const inputSx = { '& .MuiInputBase-input': { fontSize: '0.8rem', py: 0.5, px: 0.5 } } as const
 
@@ -63,6 +66,7 @@ export default function VariablePanel() {
   const dispatch = useAppDispatch()
   const variables = useAppSelector(selectVariables)
   const evaluated = useAppSelector(selectEvaluatedVariables)
+  const elements = useAppSelector((state) => state.design?.elements) ?? NO_ELEMENTS
   const [constantsExpanded, setConstantsExpanded] = useState(false)
 
   const handleAdd = useCallback(() => {
@@ -93,9 +97,19 @@ export default function VariablePanel() {
 
   const handleRemove = useCallback(
     (index: number) => {
+      const { name } = variables[index]
+      const users = variableUsers(name, variables, elements)
+      if (
+        users.length > 0 &&
+        !window.confirm(
+          `"${name}" is used by ${users.join(', ')}. Antennas keep their current size, but no longer follow the variable. Remove it?`
+        )
+      ) {
+        return
+      }
       dispatch(removeVariable(index))
     },
-    [dispatch]
+    [dispatch, variables, elements]
   )
 
   return (

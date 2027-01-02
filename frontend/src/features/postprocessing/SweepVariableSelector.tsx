@@ -52,6 +52,13 @@ export const SweepVariableSelector: React.FC = () => {
   const study = useAppSelector(selectParameterStudy);
   const sweepPointIndex = useAppSelector(selectSweepPointIndex);
 
+  const variables = useAppSelector((state) => state.variables?.variables);
+  const withUnit = (value: number, name: string) => {
+    const unit = variables?.find((v) => v.name === name)?.unit;
+    if (unit === 'Hz') return `${Number((value / 1e6).toPrecision(6))} MHz`;
+    return unit ? `${formatValue(value)} ${unit}` : formatValue(value);
+  };
+
   // Compute per-variable sweep values
   const sweepAxes = useMemo(() => {
     if (!study) return [];
@@ -109,7 +116,7 @@ export const SweepVariableSelector: React.FC = () => {
         return (
           <Box key={axis.variable.variableName} sx={{ mb: 1 }}>
             <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5 }}>
-              {axis.variable.variableName} = {formatValue(currentVal)}
+              {axis.variable.variableName} = {withUnit(currentVal, axis.variable.variableName)}
             </Typography>
             <Slider
               value={idx}
@@ -119,7 +126,7 @@ export const SweepVariableSelector: React.FC = () => {
               step={1}
               marks={marks}
               valueLabelDisplay="auto"
-              valueLabelFormat={(v) => formatValue(axis.values[v] ?? 0)}
+              valueLabelFormat={(v) => withUnit(axis.values[v] ?? 0, axis.variable.variableName)}
               size="small"
               sx={{ mt: 0 }}
             />

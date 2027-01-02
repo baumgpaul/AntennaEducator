@@ -4,6 +4,7 @@ import { Lock as LockIcon, ArrowBack as BackIcon } from '@mui/icons-material';
 import { debounce } from 'lodash';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { feedNodes } from '@/utils/feedNodes';
 import { errorMessage, formatErrorMessage, parseApiError } from '@/utils/errors';
 import {
   generateDipole,
@@ -514,11 +515,13 @@ function DesignPage() {
 
   // Re-mesh elements whose expressions depend on changed variables
   const prevVariablesRef = useRef<VariableDefinition[]>(variables);
+  const remeshErrorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (projectLoadingRef.current) return;
     // Skip initial render and identical references
     if (prevVariablesRef.current === variables) return;
     prevVariablesRef.current = variables;
+    clearTimeout(remeshErrorTimer.current);
 
     // Evaluate full variable context (built-ins + user variables)
     const varCtx = {
@@ -588,7 +591,17 @@ function DesignPage() {
 
       if (changed) {
         console.log(`Variable change triggers remesh of ${el.name} (${el.id})`);
-        dispatch(remeshElementExpressions({ elementId: el.id, resolvedValues: resolved }));
+        dispatch(remeshElementExpressions({ elementId: el.id, resolvedValues: resolved }))
+          .unwrap()
+          .catch((error) => {
+            // Wait: while a value is typed ("0" on the way to "0.5") the geometry is invalid for a moment
+            remeshErrorTimer.current = setTimeout(() => dispatch(addNotification({
+              id: Date.now(),
+              message: `${el.name} keeps its old geometry: ${errorMessage(error, 'the new values are not valid')}`,
+              severity: 'error',
+              duration: 8000,
+            })), 1500);
+          });
       } else if (sourceExcitationChanged(el.sources, resolved)) {
         // Only the excitation (sourceAmplitude/sourcePhase) changed: no re-mesh
         dispatch(setSourceExcitation({ id: el.id, resolved }));
@@ -699,11 +712,6 @@ function DesignPage() {
 
   const handleCustomGenerate = async (data: Parameters<typeof generateCustom>[0]) => {
     try {
-      // If editing, remove the old element first
-      if (editingCustomElement) {
-        dispatch(removeElement(editingCustomElement));
-        setEditingCustomElement(null);
-      }
       await dispatch(generateCustom(data)).unwrap();
       dispatch(addNotification({
         id: Date.now(),
@@ -817,25 +825,6 @@ function DesignPage() {
     }));
     // Trigger auto-save
     setTriggerSave(prev => prev + 1);
-  };
-
-  // Get terminal node indices for the selected element
-  const getTerminalNodeIndices = (element: typeof elements[number]): number[] => {
-    if (element.type === 'custom') {
-      const cfg = element.config as { nodes?: Array<{ id: number; nodeType?: string; type?: string }> };
-      if (cfg?.nodes) {
-        return cfg.nodes
-          .filter((n) => n.nodeType === 'terminal' || n.type === 'terminal')
-          .map((n) => n.id);
-      }
-    }
-    // For built-in types: use source nodes as terminals (the feed gap nodes)
-    const indices = new Set<number>();
-    for (const src of element.sources || []) {
-      if (src.node_start != null && src.node_start > 0) indices.add(src.node_start);
-      if (src.node_end != null && src.node_end > 0) indices.add(src.node_end);
-    }
-    return Array.from(indices);
   };
 
   // Workflow steps (shared shell): status per step, Next
@@ -1229,7 +1218,7 @@ function DesignPage() {
           selectedElementId={selectedElementId}
           onSelect={(id) => dispatch(setSelectedElement(id))}
           onApply={handleCircuitApply}
-          terminalNodeIndices={getTerminalNodeIndices}
+          terminalNodeIndices={feedNodes}
           readOnly={isReadOnly}
         />
       )}
@@ -1296,7 +1285,7 @@ function DesignPage() {
           const el = elements.find((e) => e.id === editingCustomElement);
           if (!el || el.type !== 'custom') return undefined;
           // Stored config: flat or {parameters}; older projects may use index/position/start/end
-          type LooseNode = { id?: number; index?: number; x?: number; y?: number; z?: number; position?: number[] };
+          type LooseNode = { nodeType?: 'regular' | 'terminal'; id?: number; index?: number; x?: number; y?: number; z?: number; position?: number[] };
           type LooseEdge = { node_start?: number; node_end?: number; start?: number; end?: number; radius?: number };
           const stored = el.config as Partial<CustomConfig> & { parameters?: Partial<CustomConfig> };
           const cfg = (stored.parameters ?? stored) as { nodes?: LooseNode[]; edges?: LooseEdge[] };
@@ -1316,6 +1305,7 @@ function DesignPage() {
               x: n.x ?? n.position?.[0] ?? 0,
               y: n.y ?? n.position?.[1] ?? 0,
               z: n.z ?? n.position?.[2] ?? 0,
+              nodeType: n.nodeType,
             })),
             edges: (cfg.edges ?? meshEdges).map((e) => ({
               node_start: e.node_start ?? e.start,

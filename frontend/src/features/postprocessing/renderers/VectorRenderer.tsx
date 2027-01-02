@@ -4,6 +4,7 @@ import { useAppSelector } from '../../../store/hooks';
 import { ArrowHelper } from 'three';
 import { createColorArray, arrayMin, arrayMax } from '../../../utils/colorMaps';
 import { computeInstantaneousVectors } from '../../../utils/timeAnimation';
+import { defaultArrowSize } from '@/utils/arrowSize';
 import * as THREE from 'three';
 import type { ColorMapType } from '@/utils/colorMaps';
 
@@ -145,8 +146,6 @@ export const VectorRenderer: React.FC<VectorRendererProps> = ({
   // Get visualization properties
   const colorMap = item.colorMap || 'jet';
   const opacity = item.opacity !== undefined ? item.opacity : 0.9;
-  // Default arrow size scaled to typical problem dimension (field region ~0.1m => 0.01m arrow base)
-  const arrowSize = item.arrowSize ?? 0.01;
   const arrowDensity = Math.max(1, Math.round(item.arrowDensity || 1)); // Show every Nth arrow
   const arrowDisplayMode = item.arrowDisplayMode || 'every-nth';
   const randomArrowCount = item.randomArrowCount || 50;
@@ -165,6 +164,8 @@ export const VectorRenderer: React.FC<VectorRendererProps> = ({
   // Generate random indices for random arrow mode
   const hasFieldData = !!dataForFrequency;
   const fieldPoints = dataForFrequency?.points;
+  const autoArrowSize = useMemo(() => defaultArrowSize(fieldPoints), [fieldPoints]);
+  const arrowSize = item.arrowSize ?? autoArrowSize;
   const totalPoints = fieldPoints?.length ?? 0;
   const randomIndices = useMemo(() => {
     if (arrowDisplayMode !== 'random' || !hasFieldData) return null;

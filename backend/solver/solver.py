@@ -983,6 +983,30 @@ class MergedAntennaSystem:
     n_total_appended: int
 
 
+def check_parallel_voltage_sources(antennas: List) -> None:
+    """Reject ideal voltage sources that force different voltages between the same two nodes.
+
+    The system matrix is singular then, and the result would be meaningless.
+
+    Raises:
+        ValueError: If an antenna has such a pair of sources.
+    """
+    for antenna in antennas:
+        seen: Dict[Tuple[int, int], complex] = {}
+        for vs in antenna.voltage_sources:
+            if vs.R or vs.L or vs.C_inv:
+                continue
+            swap = vs.node_start > vs.node_end
+            pair = (vs.node_end, vs.node_start) if swap else (vs.node_start, vs.node_end)
+            value = -complex(vs.value) if swap else complex(vs.value)
+            other = seen.setdefault(pair, value)
+            if abs(other - value) > 1e-9 * max(abs(other), abs(value)):
+                raise ValueError(
+                    "Two voltage sources with different values are connected between the same "
+                    "two nodes. Remove one of them or add a series resistance."
+                )
+
+
 def merge_antennas(antennas: List, config: SolverConfiguration) -> MergedAntennaSystem:
     """
     Merge multiple antennas into a unified system.
@@ -1371,6 +1395,7 @@ def solve_multi_antenna(
     start_time = time.time()
 
     # Merge antennas into unified system
+    check_parallel_voltage_sources(antennas)
     merged = merge_antennas(antennas, config)
 
     # Solve combined system at single frequency

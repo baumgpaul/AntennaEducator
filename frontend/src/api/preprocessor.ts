@@ -254,7 +254,7 @@ export const generateCustomMesh = async (formData: {
 }): Promise<PreprocessorResponse> => {
   const config: CustomConfig = {
     name: formData.name,
-    nodes: formData.nodes,
+    nodes: formData.nodes.map(({ id, x, y, z, radius }) => ({ id, x, y, z, ...(radius != null ? { radius } : {}) })),
     edges: formData.edges,
     sources: formData.sources,
     lumped_elements: formData.lumped_elements,

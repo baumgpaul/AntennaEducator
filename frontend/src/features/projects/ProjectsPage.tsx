@@ -523,6 +523,7 @@ function ProjectsPage() {
       {/* New Project Dialog */}
       <NewProjectDialog
         open={showNewProjectDialog}
+        folderId={currentFolderId}
         onClose={() => setShowNewProjectDialog(false)}
       />
 

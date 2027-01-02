@@ -244,6 +244,8 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
   };
 
   const handleFieldDelete = (fieldId: string) => {
+    const name = requestedFields.find((f) => f.id === fieldId)?.name ?? 'this field';
+    if (!window.confirm(`Delete "${name}"? It is also removed from the result views that show it.`)) return;
     dispatch(deleteFieldRegion(fieldId));
   };
 
@@ -328,7 +330,8 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
                         icon={<CheckCircleIcon />}
                         label={label}
                         size="small"
-                        sx={{ height: 20, fontSize: '0.65rem', color: 'success.light', bgcolor: 'success.dark' }}
+                        color="success"
+                        sx={{ height: 20, fontSize: '0.65rem' }}
                       />
                       {isOutdated && (
                         <Chip
@@ -429,7 +432,8 @@ export function SolverTab({ elements, selectedElementId, onElementSelect, onElem
                         icon={<CheckCircleIcon />}
                         label="Ready"
                         size="small"
-                        sx={{ height: 20, fontSize: '0.65rem', color: 'success.light', bgcolor: 'success.dark' }}
+                        color="success"
+                        sx={{ height: 20, fontSize: '0.65rem' }}
                       />
                     )}
                   </>

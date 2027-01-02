@@ -143,8 +143,17 @@ if (-not $SkipFrontend) {
 
     Write-Host "Syncing frontend to s3://$BucketName…"
     if (-not $DryRun) {
+        # Hashed assets never change, and stay for pages that are still open. index.html is always revalidated.
+        aws s3 sync frontend/dist/assets "s3://$BucketName/assets" `
+            --cache-control "public,max-age=31536000,immutable" `
+            --profile $AwsProfile
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERROR: S3 sync failed" -ForegroundColor Red; exit 1
+        }
         aws s3 sync frontend/dist "s3://$BucketName" `
+            --exclude "assets/*" `
             --delete `
+            --cache-control "no-cache" `
             --profile $AwsProfile
         if ($LASTEXITCODE -ne 0) {
             Write-Host "ERROR: S3 sync failed" -ForegroundColor Red; exit 1

@@ -355,6 +355,7 @@ function UnifiedLinePlot({
               domain={xDomain}
               allowDataOverflow
               tickCount={10}
+              ticks={chartData.length === 1 ? [chartData[0].x] : undefined}
               label={{ value: formatAxisLabel(xAxisConfig), position: 'insideBottom', offset: -20 }}
               tickFormatter={(v: number) => {
                 // Auto-scale Hz → MHz/GHz for frequency axes
