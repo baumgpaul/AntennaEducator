@@ -24,15 +24,13 @@ import {
   Typography,
   Box,
   Chip,
-  Slider,
   FormControlLabel,
   Switch,
-  Divider,
 } from '@mui/material';
 import { ElectricalServices as ElectricalServicesIcon, Sensors as SensorsIcon, Radar as RadarIcon, Timeline as TimelineIcon } from '@mui/icons-material';
 import type { PlotTrace, PlotQuantity, LineStyle, FieldPlotQuantity } from '@/types/plotDefinitions';
 import { TRACE_COLORS } from '@/types/plotDefinitions';
-import type { ParameterStudyResult } from '@/types/parameterStudy';
+import { generateSweepValues, type ParameterStudyResult } from '@/types/parameterStudy';
 import type { FieldDefinition } from '@/types/fieldDefinitions';
 import { uniqueId } from '@/utils/ids';
 
@@ -163,7 +161,6 @@ export default function AddCurveDialog({
   const [selectedQuantity, setSelectedQuantity] = useState<QuantityOption | null>(null);
   const [mode, setMode] = useState<AddCurveMode>('single');
   const [overlayVarIdx, setOverlayVarIdx] = useState(0);
-  const [fixedValueIdx, setFixedValueIdx] = useState(0);
 
   const sweepVars = parameterStudy?.config.sweepVariables ?? [];
   const hasTwoVars = sweepVars.length >= 2;
@@ -180,21 +177,11 @@ export default function AddCurveDialog({
 
   // Sweep values for variable sliders
   const overlayVar = hasTwoVars ? sweepVars[overlayVarIdx] : sweepVars[0];
-  const fixedVar = hasTwoVars ? sweepVars[1 - overlayVarIdx] : null;
-  const fixedValues = useMemo(() => {
-    if (!fixedVar) return [];
-    const { min, max, numPoints } = fixedVar;
-    return Array.from({ length: numPoints }, (_, i) =>
-      numPoints <= 1 ? min : min + (i / (numPoints - 1)) * (max - min),
-    );
-  }, [fixedVar]);
+  const xVar = hasTwoVars ? sweepVars[1 - overlayVarIdx] : null;
 
   const overlayValues = useMemo(() => {
     if (!overlayVar) return [];
-    const { min, max, numPoints } = overlayVar;
-    return Array.from({ length: numPoints }, (_, i) =>
-      numPoints <= 1 ? min : min + (i / (numPoints - 1)) * (max - min),
-    );
+    return generateSweepValues(overlayVar);
   }, [overlayVar]);
 
   const handleReset = () => {
@@ -203,7 +190,6 @@ export default function AddCurveDialog({
     setSelectedQuantity(null);
     setMode('single');
     setOverlayVarIdx(0);
-    setFixedValueIdx(0);
   };
 
   const handleClose = () => {
@@ -249,11 +235,11 @@ export default function AddCurveDialog({
         const lineStyles: LineStyle[] = ['solid', 'dashed', 'dotted'];
         const lineStyle = lineStyles[Math.floor(i / TRACE_COLORS.length) % lineStyles.length];
         const varLabel = overlayVar?.variableName ?? '?';
-        const valStr = formatValue(val);
         return {
           id: uniqueId('trace'),
           quantity: q.quantity,
-          label: `${q.label} (${varLabel}=${valStr})`,
+          label: q.label,
+          overlay: { variable: varLabel, value: val },
           color: TRACE_COLORS[colorIdx],
           lineStyle,
           yAxisId: q.defaultYAxis,
@@ -293,7 +279,7 @@ export default function AddCurveDialog({
                 <Typography variant="body2">
                   {mode === 'group'
                     ? 'Curve Group — overlay all values of a sweep variable'
-                    : 'Single Curve — one trace from the full sweep'}
+                    : 'Single Curve — follows the selected sweep point'}
                 </Typography>
               }
             />
@@ -312,13 +298,15 @@ export default function AddCurveDialog({
             )}
             {SOURCE_OPTIONS.map((opt) => {
               const available = isSourceAvailable(opt.type);
+              // Only port quantities have one value per sweep point
+              const noGroup = mode === 'group' && opt.type !== 'port';
               const incompatible = !existingTraceMixed && existingTraceSource != null && opt.type !== existingTraceSource;
               return (
                 <ListItemButton
                   key={opt.type}
                   onClick={() => handleSourceSelect(opt.type)}
                   selected={selectedSource === opt.type}
-                  disabled={!available || incompatible || existingTraceMixed}
+                  disabled={!available || noGroup || incompatible || existingTraceMixed}
                   sx={{ borderRadius: 1, mb: 0.5 }}
                 >
                   <ListItemIcon>{opt.icon}</ListItemIcon>
@@ -329,7 +317,10 @@ export default function AddCurveDialog({
                   {!available && (
                     <Chip label="No data" size="small" variant="outlined" />
                   )}
-                  {available && incompatible && (
+                  {available && noGroup && (
+                    <Chip label="Single curves only" size="small" variant="outlined" />
+                  )}
+                  {available && !noGroup && incompatible && (
                     <Chip label="Different x-axis" size="small" variant="outlined" color="warning" />
                   )}
                 </ListItemButton>
@@ -385,7 +376,7 @@ export default function AddCurveDialog({
                 mb: 2
               }}>
               Each value of the overlay variable becomes a separate curve.
-              The other variable is held at a fixed value.
+              The other variable is the x-axis.
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
               {sweepVars.map((sv, idx) => (
@@ -395,40 +386,18 @@ export default function AddCurveDialog({
                   color={overlayVarIdx === idx ? 'primary' : 'default'}
                   onClick={() => {
                     setOverlayVarIdx(idx);
-                    setFixedValueIdx(0);
                   }}
                   variant={overlayVarIdx === idx ? 'filled' : 'outlined'}
                 />
               ))}
             </Box>
 
-            {fixedVar && fixedValues.length > 0 && (
-              <>
-                <Divider sx={{ my: 1 }} />
-                <Typography variant="subtitle2" gutterBottom>
-                  Fixed: {fixedVar.variableName} = {formatValue(fixedValues[fixedValueIdx])}
-                </Typography>
-                <Slider
-                  value={fixedValueIdx}
-                  min={0}
-                  max={fixedValues.length - 1}
-                  step={1}
-                  marks={fixedValues.map((v, i) => ({ value: i, label: formatValue(v) }))}
-                  valueLabelDisplay="auto"
-                  valueLabelFormat={(v) => formatValue(fixedValues[v])}
-                  onChange={(_, v) => setFixedValueIdx(v as number)}
-                  sx={{ mx: 1 }}
-                />
-              </>
-            )}
-
             <Box sx={{ mt: 2, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
               <Typography variant="caption" sx={{
                 color: "text.secondary"
               }}>
-                Preview: {overlayValues.length} curves — {selectedQuantity?.label} vs. sweep,
+                Preview: {overlayValues.length} curves — {selectedQuantity?.label} over {xVar?.variableName},
                 one per {overlayVar?.variableName} value
-                {fixedVar ? ` at ${fixedVar.variableName}=${formatValue(fixedValues[fixedValueIdx])}` : ''}
               </Typography>
             </Box>
           </>
@@ -447,18 +416,4 @@ export default function AddCurveDialog({
       </DialogActions>
     </Dialog>
   );
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-function formatValue(v: number): string {
-  const abs = Math.abs(v);
-  if (abs >= 1e9) return (v / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'G';
-  if (abs >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
-  if (abs >= 1e3) return (v / 1e3).toFixed(1).replace(/\.?0+$/, '') + 'k';
-  if (abs >= 1) return v.toFixed(2).replace(/\.?0+$/, '');
-  if (abs >= 1e-3) return (v * 1e3).toFixed(1).replace(/\.?0+$/, '') + 'm';
-  return v.toExponential(2);
 }

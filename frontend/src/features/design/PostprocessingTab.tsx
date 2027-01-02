@@ -157,7 +157,8 @@ export function computeAutoRange(
     }
     case 'field-magnitude':
     case 'field-vector': {
-      if (fieldData && item.fieldId && displayFrequencyHz != null) {
+      const deleted = !!requestedFields && !requestedFields.some((f) => f.id === item.fieldId);
+      if (fieldData && item.fieldId && !deleted && displayFrequencyHz != null) {
         const freqData = fieldData[item.fieldId]?.[displayFrequencyHz] ?? fieldData[item.fieldId]?.[String(displayFrequencyHz)];
         const ft = resolveFieldType(item, requestedFields);
         const magnitudes = selectFieldMagnitudes(freqData, ft);
@@ -640,6 +641,7 @@ function PostprocessingTab({
                   dataSource={smithItem?.smithDataSource ?? 'frequency-sweep'}
                   frequencySweep={portSweep}
                   parameterStudy={parameterStudy}
+                  sweepPointIndex={sweepPointIndex ?? 0}
                   z0={smithItem?.referenceImpedance ?? portZ0}
                   title={smithItem?.label}
                 />

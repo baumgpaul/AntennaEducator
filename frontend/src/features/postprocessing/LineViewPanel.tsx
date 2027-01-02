@@ -15,10 +15,11 @@ import type { AddCurveResult, SourceType } from './AddCurveDialog';
 import { extractPortTraceData, extractDistributionTraceData, extractFarfieldTraceData, extractFieldTraceData } from '@/types/plotDataExtractors';
 import type { DataPoint, FarfieldPatternData } from '@/types/plotDataExtractors';
 import type { AxisConfig, PlotTrace } from '@/types/plotDefinitions';
-import { defaultXAxis, defaultYAxis, resolveLineAxes, type SweepContext } from './lineAxes';
+import { defaultXAxis, defaultYAxis, resolveLineAxes, withUnit, type SweepContext } from './lineAxes';
+import { sweepCurve, sweepCurveLabel } from '@/types/sweepCurves';
 import { TRACE_COLORS } from '@/types/plotDefinitions';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import { selectParameterStudy, selectSelectedFrequencyHz, selectFieldData, selectRequestedFields } from '@/store/solverSlice';
+import { selectParameterStudy, selectSelectedFrequencyHz, selectFieldData, selectRequestedFields, selectSweepPointIndex } from '@/store/solverSlice';
 import { updateItemProperty, addItemToView } from '@/store/postprocessingSlice';
 
 interface LineViewPanelProps {
@@ -29,6 +30,7 @@ function LineViewPanel({ view }: LineViewPanelProps) {
   const dispatch = useAppDispatch();
   const frequencySweep = useAppSelector((state) => state.solver.frequencySweep);
   const parameterStudy = useAppSelector(selectParameterStudy);
+  const sweepPointIndex = useAppSelector(selectSweepPointIndex) ?? 0;
   const singleResult = useAppSelector((state) => state.solver.results);
   const radiationPattern = useAppSelector((state) => state.solver.radiationPattern);
   const radiationPatterns = useAppSelector((state) => state.solver.radiationPatterns);
@@ -77,7 +79,12 @@ function LineViewPanel({ view }: LineViewPanelProps) {
     paramSweepVariable: isParamSweep ? sweepVarName : null,
     frequencySweep: isFreqSweep,
   };
-  const buildXAxisConfig = (source: string): AxisConfig => defaultXAxis(source, sweepContext);
+  const contextFor = (trace?: PlotTrace): SweepContext =>
+    isParamSweep && parameterStudy
+      ? { ...sweepContext, paramSweepVariable: sweepCurve(parameterStudy, sweepPointIndex, trace?.overlay).xVariable }
+      : sweepContext;
+  const buildXAxisConfig = (trace?: PlotTrace): AxisConfig =>
+    defaultXAxis(trace?.quantity.source ?? 'port', contextFor(trace));
   const buildYAxisConfig = defaultYAxis;
 
   const visibleItems = view.items.filter((item) => item.visible);
@@ -97,35 +104,39 @@ function LineViewPanel({ view }: LineViewPanelProps) {
       return;
     }
 
-    if (linePlotItem) {
+    // Curves over another sweep variable need their own plot
+    const xLabel = (trace?: PlotTrace) => contextFor(trace).paramSweepVariable;
+    const target = view.items.find((item) =>
+      item.type === 'line-plot' &&
+      (!item.traces?.length || xLabel(item.traces[0]) === xLabel(result.traces[0])));
+    if (target) {
       // Append traces to existing line-plot item
-      const existingTraces = linePlotItem.traces ?? [];
+      const existingTraces = target.traces ?? [];
       const newTraces: PlotTrace[] = [...existingTraces, ...result.traces];
       dispatch(updateItemProperty({
         viewId: view.id,
-        itemId: linePlotItem.id,
+        itemId: target.id,
         property: 'traces',
         value: newTraces,
       }));
       // Set axis configs if not already set
-      if (!linePlotItem.yAxisLeftConfig && result.traces.length > 0) {
+      if (!target.yAxisLeftConfig && result.traces.length > 0) {
         dispatch(updateItemProperty({
           viewId: view.id,
-          itemId: linePlotItem.id,
+          itemId: target.id,
           property: 'yAxisLeftConfig',
           value: buildYAxisConfig(result.traces),
         }));
       }
-      if (!linePlotItem.xAxisConfig && result.traces.length > 0) {
+      if (!target.xAxisConfig && result.traces.length > 0) {
         dispatch(updateItemProperty({
           viewId: view.id,
-          itemId: linePlotItem.id,
+          itemId: target.id,
           property: 'xAxisConfig',
-          value: buildXAxisConfig(result.traces[0].quantity.source),
+          value: buildXAxisConfig(result.traces[0]),
         }));
       }
     } else {
-      const source = result.traces[0]?.quantity.source ?? 'port';
       // Create a new line-plot item with the traces and axis configs
       dispatch(addItemToView({
         viewId: view.id,
@@ -133,7 +144,7 @@ function LineViewPanel({ view }: LineViewPanelProps) {
           type: 'line-plot',
           visible: true,
           traces: result.traces,
-          xAxisConfig: buildXAxisConfig(source),
+          xAxisConfig: buildXAxisConfig(result.traces[0]),
           yAxisLeftConfig: buildYAxisConfig(result.traces),
         },
       }));
@@ -232,6 +243,15 @@ function LineViewPanel({ view }: LineViewPanelProps) {
         }
       }
 
+      // A two-variable sweep: say which value of the other variable a curve is for
+      if (isParamSweep && parameterStudy) {
+        expandedTraces.forEach((trace, i) => {
+          if (trace.quantity.source !== 'port') return;
+          const curve = sweepCurve(parameterStudy, sweepPointIndex, trace.overlay);
+          expandedTraces[i] = { ...trace, label: sweepCurveLabel(trace.label, curve) };
+        });
+      }
+
       // Build traceData from extractors
       const traceData: Record<string, DataPoint[]> = {};
       // Determine the frequency key for single-frequency extractors
@@ -255,6 +275,7 @@ function LineViewPanel({ view }: LineViewPanelProps) {
               antennaIdx,
               50,
               single as Parameters<typeof extractPortTraceData>[5],
+              sweepPointIndex,
             );
             break;
           case 'distribution':
@@ -284,10 +305,10 @@ function LineViewPanel({ view }: LineViewPanelProps) {
       }
 
       // Items made without axis configs (ribbon "Add Curve", older projects) get defaults
-      const axes = resolveLineAxes(item, sweepContext);
+      const axes = resolveLineAxes(item, contextFor(item.traces[0]));
 
       const handleExportCSV = () => {
-        const csv = tracesToCSV(expandedTraces, traceData, axisHeader(axes.x, 'x'));
+        const csv = tracesToCSV(expandedTraces.map(withUnit), traceData, axisHeader(axes.x, 'x'));
         downloadFile(csv, `${safeFilename(item.label || view.name, 'plot')}.csv`, 'text/csv;charset=utf-8');
       };
 

@@ -107,8 +107,14 @@ if [[ "${SKIP_FRONTEND}" == "false" ]]; then
         --output text 2>/dev/null || true)
 
     echo "Syncing frontend to s3://${BUCKET_NAME}…"
+    # Hashed assets never change, and stay for pages that are still open. index.html is always revalidated.
+    aws s3 sync frontend/dist/assets "s3://${BUCKET_NAME}/assets" \
+        --cache-control "public,max-age=31536000,immutable" \
+        --profile "${AWS_PROFILE}"
     aws s3 sync frontend/dist "s3://${BUCKET_NAME}" \
+        --exclude "assets/*" \
         --delete \
+        --cache-control "no-cache" \
         --profile "${AWS_PROFILE}"
 
     if [[ -n "${CF_DIST_ID}" && "${CF_DIST_ID}" != "None" ]]; then

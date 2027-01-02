@@ -25,6 +25,7 @@ import {
 import { Delete as DeleteIcon } from '@mui/icons-material';
 import ValueRangeInput from '../../components/common/ValueRangeInput';
 import SliderWithInput from '../../components/common/SliderWithInput';
+import { defaultArrowSize } from '@/utils/arrowSize';
 import { computeAutoRange } from '../design/PostprocessingTab';
 import type { FieldDefinition } from '@/types/fieldDefinitions';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -214,6 +215,10 @@ const PostprocessingPropertiesPanel: React.FC = () => {
       handleItemPropertyChange('savedManualMax', savedMax);
     };
 
+    // Same default as the renderer: follows the size of the field region
+    const regionData = selectedItem.fieldId ? fieldData?.[selectedItem.fieldId] : undefined;
+    const autoArrowSize = defaultArrowSize(Object.values(regionData ?? {})[0]?.points);
+
     const commonProps = {
       opacity: selectedItem.opacity ?? 0.8,
       color: selectedItem.color ?? '#FF8C00',
@@ -224,7 +229,7 @@ const PostprocessingPropertiesPanel: React.FC = () => {
       valueRangeMax: selectedItem.valueRangeMax ?? 1,
       edgeSize: selectedItem.edgeSize ?? 1.0,
       nodeSize: selectedItem.nodeSize ?? 0.01, // Smaller default for antenna scale
-      arrowSize: selectedItem.arrowSize ?? 0.01, // 10mm default
+      arrowSize: selectedItem.arrowSize ?? autoArrowSize,
       arrowDensity: selectedItem.arrowDensity ?? 1,
       sizeFactor: selectedItem.sizeFactor ?? 0.5, // Default changed from 1.0 to 0.5
       lineStyle: selectedItem.lineStyle ?? 'solid',
@@ -762,12 +767,11 @@ const PostprocessingPropertiesPanel: React.FC = () => {
             <SliderWithInput
               value={commonProps.arrowSize}
               min={0.001}
-              max={0.1}
+              max={Math.max(0.1, 3 * autoArrowSize)}
               step={0.001}
               label="Arrow Size"
               formatValue={(v) => `${(v * 1000).toFixed(1)} mm`}
               formatSliderLabel={(v) => `${(v * 1000).toFixed(1)} mm`}
-              scale={(x) => Math.pow(10, x)}
               onChange={(v) => handleItemPropertyChange('arrowSize', v)}
               inputWidth={70}
             />

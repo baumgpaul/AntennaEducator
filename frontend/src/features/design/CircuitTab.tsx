@@ -1,5 +1,6 @@
 import { Box, Chip, List, ListItemButton, ListItemText, Paper, Typography } from '@mui/material';
 import type { AntennaElement } from '@/types/models';
+import { countFeeds } from '@/utils/feedCount';
 import { CircuitEditor, type CircuitEditorProps } from './circuit/CircuitEditor';
 
 interface Props {
@@ -31,7 +32,7 @@ function CircuitTab({ elements, selectedElementId, onSelect, onApply, terminalNo
         </Typography>
         <List dense>
           {elements.map((e) => {
-            const n = e.sources?.length ?? 0;
+            const n = countFeeds(e.sources ?? []);
             return (
               <ListItemButton key={e.id} selected={e.id === selectedElementId} onClick={() => onSelect(e.id)}>
                 <ListItemText primary={e.name} secondary={e.type} />

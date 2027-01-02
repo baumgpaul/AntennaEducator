@@ -575,6 +575,18 @@ export const computePostprocessingWorkflow = createAsyncThunk<
     const directivityNeedsComputing = directivityRequested && !existingFieldResults['directivity']?.computed;
 
     if (fieldsToCompute.length === 0 && !directivityNeedsComputing) {
+      // Port quantities may be all that is asked for
+      const onlyPorts = requestedFields.length === 0 && !directivityRequested;
+      const hasPorts = elements.some((el) => el.ports?.length && el.visible && !el.locked);
+      if (portQuantitiesRequested && (onlyPorts || hasPorts)) {
+        try {
+          await dispatch(requestPortQuantities()).unwrap();
+        } catch (portErr) {
+          if (onlyPorts) return rejectWithValue(errorMessage(portErr, 'Port quantities failed'));
+          console.warn('[Postprocessing] Port quantities failed:', portErr);
+        }
+        dispatch(setSolverState('postprocessing-ready'));
+      }
       return {
         message: 'All fields already computed',
         fields: Object.entries(existingFieldResults).map(([fieldId, result]) => ({
@@ -1561,6 +1573,7 @@ const solverSlice = createSlice({
       if (state.fieldResults && state.fieldResults[action.payload]) {
         delete state.fieldResults[action.payload];
       }
+      if (state.fieldData?.[action.payload]) delete state.fieldData[action.payload];
     },
 
     updateFieldRegion: (state, action: PayloadAction<{ id: string; updates: Partial<FieldDefinition> }>) => {
@@ -1641,7 +1654,10 @@ const solverSlice = createSlice({
       // Don't restore status/progress/error/jobId - these are runtime state
       // Don't restore currentRequest - this is transient
       // Don't restore sweepInProgress - this is runtime state
-      // Don't restore postprocessingStatus/postprocessingProgress - these are runtime state
+      // postprocessingProgress is runtime state; the status follows from the restored results
+      state.postprocessingStatus = Object.values(state.fieldResults ?? {}).some((r) => r?.computed)
+        ? 'completed'
+        : 'idle';
 
       // A large sweep is saved without its repetition in frequencySweep (packedResults.ts)
       if (!state.frequencySweep) state.frequencySweep = frequencySweepFromStudy(state.parameterStudy);

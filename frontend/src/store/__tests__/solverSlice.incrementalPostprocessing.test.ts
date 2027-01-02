@@ -293,4 +293,21 @@ describe('Incremental Postprocessing Workflow', () => {
     const state = store.getState().solver;
     expect(state.fieldResults['field-new']?.computed).toBe(true);
   });
+
+  it('requests port quantities when nothing else is asked for', async () => {
+    store.dispatch({ type: 'solver/setPortQuantitiesRequested', payload: true });
+    const action = await store.dispatch(computePostprocessingWorkflow());
+    // The dipole of this test has no ports: the request must be made and its error shown
+    expect(action.type).toBe('solver/computePostprocessingWorkflow/rejected');
+    expect(action.payload).toMatch(/ports/);
+  });
+
+  it('knows after loading a project that results are there', () => {
+    const load = (computed: boolean) => solverReducer(store.getState().solver, {
+      type: 'solver/loadSolverState',
+      payload: { fieldResults: { 'field-1': { computed } } },
+    }).postprocessingStatus;
+    expect(load(true)).toBe('completed');
+    expect(load(false)).toBe('idle');
+  });
 });

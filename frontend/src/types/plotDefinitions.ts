@@ -92,6 +92,8 @@ export interface PlotTrace {
   yAxisId: 'left' | 'right';
   /** Which antenna element to extract data from (0-based). Defaults to 0. */
   antennaIndex?: number;
+  /** Two-variable sweep: the curve for this value of one variable, over the other. */
+  overlay?: { variable: string; value: number };
 }
 
 // ============================================================================

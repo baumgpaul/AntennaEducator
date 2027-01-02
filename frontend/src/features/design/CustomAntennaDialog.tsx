@@ -66,7 +66,7 @@ export interface CustomAntennaDialogProps {
   initialData?: {
     elementId: string;
     name: string;
-    nodes: Array<{ id: number; x: number; y: number; z: number }>;
+    nodes: Array<{ id: number; x: number; y: number; z: number; nodeType?: NodeType }>;
     edges: Array<{ node_start: number; node_end: number; radius?: number }>;
     sourceNodeIds?: number[];
   };
@@ -74,7 +74,9 @@ export interface CustomAntennaDialogProps {
 
 export interface CustomFormData {
   name: string;
-  nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number }>;
+  /** Set when an existing antenna is edited: it is replaced in place */
+  elementId?: string;
+  nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number; nodeType?: NodeType }>;
   edges: Array<{ node_start: number; node_end: number; radius?: number }>;
   sources?: Array<{
     type: 'voltage' | 'current';
@@ -145,7 +147,7 @@ export const CustomAntennaDialog: React.FC<CustomAntennaDialogProps> = ({
     const srcIds = new Set(initialData.sourceNodeIds ?? []);
     setName(initialData.name);
     const editNodes: NodeRow[] = initialData.nodes.map((n) => {
-      const nodeType: NodeType = srcIds.has(n.id) ? 'terminal' : 'regular';
+      const nodeType: NodeType = srcIds.has(n.id) ? 'terminal' : (n.nodeType ?? 'regular');
       return { id: n.id, x: String(n.x), y: String(n.y), z: String(n.z), nodeType };
     });
     setNodes(editNodes);
@@ -380,6 +382,7 @@ export const CustomAntennaDialog: React.FC<CustomAntennaDialogProps> = ({
         x: parseNumericOrExpression(n.x, resolveCtx),
         y: parseNumericOrExpression(n.y, resolveCtx),
         z: parseNumericOrExpression(n.z, resolveCtx),
+        nodeType: n.nodeType,
       }));
 
       const resolvedEdges = edges.map((e) => ({
@@ -390,6 +393,7 @@ export const CustomAntennaDialog: React.FC<CustomAntennaDialogProps> = ({
 
       await onGenerate({
         name,
+        elementId: initialData?.elementId,
         nodes: resolvedNodes,
         edges: resolvedEdges,
       });

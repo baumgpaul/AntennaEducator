@@ -14,6 +14,7 @@ import type {
 } from './plotDefinitions';
 import type { FrequencySweepResult, MultiAntennaSolutionResponse } from './api';
 import type { ParameterStudyResult } from './parameterStudy';
+import { sweepCurve } from './sweepCurves';
 import { parseComplex } from '@/utils/complexNumber';
 
 // ============================================================================
@@ -134,13 +135,14 @@ export function extractPortTraceData(
   antennaIndex = 0,
   z0 = 50,
   singleResult?: { frequency: number; input_impedance?: unknown; antenna_solutions?: Array<{ input_impedance?: unknown }> } | null,
+  sweepPointIndex = 0,
 ): DataPoint[] {
   const q = trace.quantity as PortPlotQuantity;
 
   // Prefer parameter study if available
   if (parameterStudy && parameterStudy.results.length > 0) {
-    const varName = parameterStudy.config.sweepVariables[0]?.variableName;
-    return parameterStudy.results.map((pr) => {
+    const { xVariable: varName, results } = sweepCurve(parameterStudy, sweepPointIndex, trace.overlay);
+    return results.map((pr) => {
       const sol = (pr.solverResponse as MultiAntennaSolutionResponse | undefined)?.antenna_solutions?.[antennaIndex];
       const z = parseComplex(sol?.input_impedance);
       const xVal = varName ? (pr.point.values[varName] ?? 0) : 0;

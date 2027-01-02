@@ -13,6 +13,7 @@ import type {
   DipoleConfig,
   LoopConfig,
   RodConfig,
+  CustomConfig,
   AntennaElement,
   AppendedNode,
 } from '@/types/models'
@@ -255,7 +256,8 @@ export const generateCustom = createAsyncThunk(
   async (
     formData: {
       name: string
-      nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number }>
+      elementId?: string
+      nodes: Array<{ id: number; x: number; y: number; z: number; radius?: number; nodeType?: 'regular' | 'terminal' }>
       edges: Array<{ node_start: number; node_end: number; radius?: number }>
       sources?: Array<{
         type: 'voltage' | 'current'
@@ -1060,6 +1062,39 @@ const designSlice = createSlice({
           : (backendCustomElement?.config || backendCustomElement || {});
 
         const formData = action.payload.formData;
+
+        // The preprocessor numbers the nodes 1…N by ascending id and knows no terminals
+        const byId = [...(formData?.nodes ?? [])].sort((a, b) => a.id - b.id);
+        for (const node of (normalizedCustomConfig as Partial<CustomConfig>).nodes ?? []) {
+          if (byId[node.id - 1]?.nodeType === 'terminal') node.nodeType = 'terminal';
+        }
+
+        const edited = state.elements.find((el) => el.id === formData?.elementId);
+        if (edited) {
+          // Edited in place: colour, visibility and the circuit stay. The dialog shows the
+          // mesh numbers as ids, so circuit nodes follow their node to its new number.
+          const moved = new Map(byId.map((n, i) => [n.id, i + 1]));
+          const renumber = (n: number | null | undefined) => (n == null || n <= 0 ? n : moved.get(n));
+          const follow = <T extends { node_start?: number | null; node_end?: number | null }>(parts: T[] = []) =>
+            parts
+              .map((p) => ({ ...p, node_start: renumber(p.node_start), node_end: renumber(p.node_end) }))
+              .filter((p, i) =>
+                (p.node_start !== undefined || parts[i].node_start === undefined) &&
+                (p.node_end !== undefined || parts[i].node_end === undefined)) as T[];
+          edited.name = formData.name || edited.name;
+          edited.config = normalizedCustomConfig;
+          edited.mesh = action.payload.mesh;
+          edited.sources = follow(edited.sources);
+          edited.lumped_elements = follow(edited.lumped_elements);
+          edited.ports = follow(edited.ports);
+          state.selectedElementId = edited.id;
+          state.isSolved = false;
+          state.mesh = action.payload.mesh;
+          state.sources = state.elements.flatMap((el) => el.sources ?? []);
+          state.lumpedElements = state.elements.flatMap((el) => el.lumped_elements ?? []);
+          state.meshError = null;
+          return;
+        }
 
         const element: AntennaElement = {
           id: `custom_${Date.now()}`,

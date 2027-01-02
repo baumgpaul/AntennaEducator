@@ -609,4 +609,24 @@ describe('postprocessingSlice', () => {
       expect(selectedItem?.type).toBe('directivity');
     });
   });
+
+  it('a deleted field takes its items and curves along', () => {
+    const curve = (fieldId: string) => ({ id: fieldId, quantity: { source: 'field', fieldId } });
+    const item = (id: string, rest: object) => ({ id, type: 'line-plot', visible: true, ...rest });
+    const items = [
+      item('a', { type: 'field-magnitude', fieldId: 'f1' }),
+      item('b', { type: 'field-magnitude', fieldId: 'f2' }),
+      item('c', { traces: [curve('f1')] }),
+      item('d', { traces: [curve('f1'), curve('f2')] }),
+    ];
+    const state = {
+      ...createTestStore().getState().postprocessing,
+      viewConfigurations: [{ id: 'v', items }],
+      selectedItemId: 'a',
+    } as unknown as PostprocessingState;
+    const next = postprocessingReducer(state, { type: 'solver/deleteFieldRegion', payload: 'f1' });
+    expect(next.viewConfigurations[0].items.map((i) => i.id)).toEqual(['b', 'd']);
+    expect(next.viewConfigurations[0].items[1].traces).toHaveLength(1);
+    expect(next.selectedItemId).toBeNull();
+  });
 });
